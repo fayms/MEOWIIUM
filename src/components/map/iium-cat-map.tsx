@@ -7,14 +7,25 @@ import {
   Compass,
   Layers,
   MapPinPlus,
+  Moon,
+  Mountain,
+  Sparkles,
+  Sun,
+  Sunset,
   X,
 } from "lucide-react";
 import type { Announcement, Cat, Checkpoint } from "@/types/database";
 import { IIUM_CENTER } from "@/lib/seed-data";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import {
+  createIium3DWorldLayer,
+  type Iium3DWorldController,
+  type LivingQualityMode,
+} from "./iium-3d-world-layer";
 
-export type MapStyleKey = "liberty" | "bright" | "positron" | "satellite";
+export type MapStyleKey = "immersive" | "liberty" | "positron" | "satellite";
+export type AtmosphereMode = "day" | "golden" | "night";
 
 const SATELLITE_STYLE: maplibregl.StyleSpecification = {
   version: 8,
@@ -44,23 +55,394 @@ const MAP_STYLES: Record<
   MapStyleKey,
   { label: string; style: string | maplibregl.StyleSpecification }
 > = {
+  immersive: {
+    label: "Immersive 3D",
+    style: "https://tiles.openfreemap.org/styles/liberty",
+  },
   liberty: {
     label: "Liberty 3D",
     style: "https://tiles.openfreemap.org/styles/liberty",
-  },
-  bright: {
-    label: "Bright",
-    style: "https://tiles.openfreemap.org/styles/bright",
   },
   positron: {
     label: "Minimal",
     style: "https://tiles.openfreemap.org/styles/positron",
   },
   satellite: {
-    label: "Satellite / Drone",
+    label: "Satellite",
     style: SATELLITE_STYLE,
   },
 };
+
+const ATMOSPHERE_PALETTES: Record<
+  AtmosphereMode,
+  {
+    bg: string;
+    park: string;
+    water: string;
+    road: string;
+    roadCasing: string;
+    buildingFlat: string;
+    bldg0: string;
+    bldg10: string;
+    bldg20: string;
+    bldg35: string;
+    skyColor: string;
+    horizonColor: string;
+    fogColor: string;
+    lightColor: string;
+    lightIntensity: number;
+  }
+> = {
+  day: {
+    // Unified IIUM Gombak Palette: lush greenery, warm cream/ivory walls, terracotta accents & IIUM teal roofs
+    bg: "#eef2e8",
+    park: "#b8dfb6",
+    water: "#7bc4e6",
+    road: "#1f2329",
+    roadCasing: "#0e1014",
+    buildingFlat: "#e8d5bf",
+    bldg0: "#f5ede0",
+    bldg10: "#f1e6d4",
+    bldg20: "#ebe0cd",
+    bldg35: "#e5d7c1",
+    skyColor: "#cbe3f8",
+    horizonColor: "#f3f6f2",
+    fogColor: "#eef2e8",
+    lightColor: "#fffaf0",
+    lightIntensity: 0.48,
+  },
+  golden: {
+    bg: "#f4ebe0",
+    park: "#d7dec0",
+    water: "#9fc5dc",
+    road: "#23262c",
+    roadCasing: "#111317",
+    buildingFlat: "#ead9c7",
+    bldg0: "#f2e2d0",
+    bldg10: "#e8d2bc",
+    bldg20: "#dec2a8",
+    bldg35: "#d2b8a8",
+    skyColor: "#f6b27a",
+    horizonColor: "#fde2c2",
+    fogColor: "#f7e7d4",
+    lightColor: "#ffd6a5",
+    lightIntensity: 0.52,
+  },
+  night: {
+    bg: "#0f172a",
+    park: "#152b27",
+    water: "#0c2238",
+    road: "#090b0f",
+    roadCasing: "#1e293b",
+    buildingFlat: "#1b263b",
+    bldg0: "#1e293b",
+    bldg10: "#26354d",
+    bldg20: "#2f415e",
+    bldg35: "#3b5073",
+    skyColor: "#090f24",
+    horizonColor: "#1b2a44",
+    fogColor: "#111b30",
+    lightColor: "#93c5fd",
+    lightIntensity: 0.36,
+  },
+};
+
+function applyImmersiveStyle(
+  map: maplibregl.Map,
+  isImmersive: boolean,
+  atmosphere: AtmosphereMode,
+  show3D: boolean,
+  showTerrain: boolean
+) {
+  const style = map.getStyle();
+  if (!style?.layers) return;
+
+  const p = ATMOSPHERE_PALETTES[atmosphere];
+
+  // Atmospheric horizon fog & directional sunlight
+  try {
+    if (isImmersive) {
+      map.setSky({
+        "sky-color": p.skyColor,
+        "horizon-color": p.horizonColor,
+        "fog-color": p.fogColor,
+        "sky-horizon-blend": 0.65,
+        "horizon-fog-blend": 0.72,
+        "fog-ground-blend": 0.52,
+        "atmosphere-blend": 0.65,
+      });
+      map.setLight({
+        anchor: "viewport",
+        color: p.lightColor,
+        intensity: p.lightIntensity,
+        position: [1.35, 210, 38],
+      });
+    } else {
+      map.setSky({
+        "sky-color": "#dbeafe",
+        "horizon-color": "#f8fafc",
+        "fog-color": "#f8fafc",
+        "sky-horizon-blend": 0.5,
+      });
+    }
+  } catch {
+    // Gracefully ignore if a style or browser context doesn't support sky/light
+  }
+
+  // Recolor vector layers for architectural Immersive 3D look
+  if (isImmersive) {
+    for (const layer of style.layers) {
+      const id = layer.id.toLowerCase();
+      try {
+        if (layer.type === "background") {
+          map.setPaintProperty(layer.id, "background-color", p.bg);
+        } else if (layer.type === "fill") {
+          if (
+            id.includes("park") ||
+            id.includes("grass") ||
+            id.includes("wood") ||
+            id.includes("forest") ||
+            id.includes("green") ||
+            id.includes("garden") ||
+            id.includes("pitch") ||
+            id.includes("landcover")
+          ) {
+            map.setPaintProperty(layer.id, "fill-color", p.park);
+          } else if (id.includes("water")) {
+            map.setPaintProperty(layer.id, "fill-color", p.water);
+          } else if (id.includes("building")) {
+            map.setPaintProperty(layer.id, "fill-color", p.buildingFlat);
+          }
+        } else if (layer.type === "line") {
+          if (
+            id.includes("road") ||
+            id.includes("street") ||
+            id.includes("highway") ||
+            id.includes("motorway") ||
+            id.includes("trunk") ||
+            id.includes("primary") ||
+            id.includes("secondary") ||
+            id.includes("tertiary") ||
+            id.includes("residential") ||
+            id.includes("service") ||
+            id.includes("path") ||
+            id.includes("bridge") ||
+            id.includes("tunnel") ||
+            id.includes("track") ||
+            id.includes("link")
+          ) {
+            if (id.includes("casing") || id.includes("outline")) {
+              map.setPaintProperty(layer.id, "line-color", p.roadCasing);
+            } else {
+              map.setPaintProperty(layer.id, "line-color", p.road);
+            }
+          }
+        }
+      } catch {
+        // Skip layers whose paint properties are expression-locked or incompatible
+      }
+    }
+  }
+
+  // True 3D Gombak valley topography (DEM terrain mesh + rich topographic hillshade)
+  try {
+    if (!map.getSource("iium-dem")) {
+      map.addSource("iium-dem", {
+        type: "raster-dem",
+        tiles: [
+          "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+        ],
+        encoding: "terrarium",
+        tileSize: 256,
+        maxzoom: 15,
+      });
+    }
+    if (showTerrain) {
+      map.setTerrain({ source: "iium-dem", exaggeration: 1.35 });
+    } else {
+      map.setTerrain(null);
+    }
+
+    if (isImmersive) {
+      if (!map.getLayer("iium-hillshade")) {
+        const firstBuildingOrSymbol = style.layers.find(
+          (l) => l.type === "fill-extrusion" || l.type === "symbol"
+        )?.id;
+        map.addLayer(
+          {
+            id: "iium-hillshade",
+            type: "hillshade",
+            source: "iium-dem",
+            paint: {
+              "hillshade-exaggeration": showTerrain
+                ? atmosphere === "night"
+                  ? 0.34
+                  : 0.56
+                : 0.22,
+              "hillshade-shadow-color":
+                atmosphere === "night" ? "#020617" : "#5e6e5c",
+              "hillshade-highlight-color":
+                atmosphere === "golden" ? "#ffedd5" : "#ffffff",
+              "hillshade-accent-color": "#7b8f77",
+              "hillshade-illumination-direction": 315,
+            },
+          },
+          firstBuildingOrSymbol
+        );
+      } else {
+        map.setLayoutProperty(
+          "iium-hillshade",
+          "visibility",
+          showTerrain ? "visible" : "none"
+        );
+        map.setPaintProperty(
+          "iium-hillshade",
+          "hillshade-exaggeration",
+          atmosphere === "night" ? 0.34 : 0.56
+        );
+      }
+    }
+  } catch {
+    // Ignore if DEM tiles are blocked or style is mid-transition
+  }
+
+  // Sync & sculpt 3D buildings with refined architectural height scaling
+  const extrusionLayers = style.layers.filter(
+    (layer) => layer.type === "fill-extrusion"
+  );
+
+  const sculptedHeight = [
+    "max",
+    5,
+    ["*", ["coalesce", ["get", "render_height"], 11], 1.15],
+  ];
+
+  const roofCapHeight = [
+    "+",
+    ["max", 5, ["*", ["coalesce", ["get", "render_height"], 11], 1.15]],
+    2.2,
+  ];
+
+  const roofCapColor =
+    atmosphere === "night"
+      ? "#1b5e59"
+      : atmosphere === "golden"
+        ? "#2a7f76"
+        : "#2f8f85";
+
+  const ensureTealRoofCaps = (sourceName: string, sourceLayer: string) => {
+    if (!isImmersive || !show3D) {
+      if (map.getLayer("iium-teal-roof-caps")) {
+        map.setLayoutProperty("iium-teal-roof-caps", "visibility", "none");
+      }
+      return;
+    }
+    if (map.getLayer("iium-teal-roof-caps")) {
+      map.setLayoutProperty("iium-teal-roof-caps", "visibility", "visible");
+      map.setPaintProperty(
+        "iium-teal-roof-caps",
+        "fill-extrusion-color",
+        roofCapColor
+      );
+      return;
+    }
+    const firstSymbol = style.layers.find((l) => l.type === "symbol")?.id;
+    try {
+      map.addLayer(
+        {
+          id: "iium-teal-roof-caps",
+          source: sourceName,
+          "source-layer": sourceLayer,
+          type: "fill-extrusion",
+          minzoom: 13.5,
+          paint: {
+            "fill-extrusion-color": roofCapColor,
+            "fill-extrusion-base": sculptedHeight as never,
+            "fill-extrusion-height": roofCapHeight as never,
+            "fill-extrusion-opacity": 0.96,
+            "fill-extrusion-vertical-gradient": true,
+          },
+        },
+        firstSymbol
+      );
+    } catch {
+      // Ignore if source is unavailable
+    }
+  };
+
+  const sculptedColor = [
+    "interpolate",
+    ["linear"],
+    ["coalesce", ["get", "render_height"], 10],
+    0,
+    p.bldg0,
+    10,
+    p.bldg10,
+    20,
+    p.bldg20,
+    35,
+    p.bldg35,
+  ];
+
+  if (extrusionLayers.length > 0) {
+    let capSource: { source: string; sourceLayer: string } | null = null;
+    for (const layer of extrusionLayers) {
+      if (layer.id === "iium-teal-roof-caps") continue;
+      map.setLayoutProperty(
+        layer.id,
+        "visibility",
+        show3D ? "visible" : "none"
+      );
+      const src = (layer as { source?: string; "source-layer"?: string });
+      if (!capSource && src.source && src["source-layer"]) {
+        capSource = { source: src.source, sourceLayer: src["source-layer"] };
+      }
+      if (isImmersive && show3D) {
+        try {
+          map.setPaintProperty(layer.id, "fill-extrusion-color", sculptedColor);
+          map.setPaintProperty(layer.id, "fill-extrusion-height", sculptedHeight);
+          map.setPaintProperty(layer.id, "fill-extrusion-opacity", 0.96);
+          map.setPaintProperty(
+            layer.id,
+            "fill-extrusion-vertical-gradient",
+            true
+          );
+        } catch {
+          // Ignore if paint property cannot be overridden
+        }
+      }
+    }
+    if (capSource) {
+      ensureTealRoofCaps(capSource.source, capSource.sourceLayer);
+    }
+    return;
+  }
+
+  if (show3D && map.getSource("openmaptiles")) {
+    const firstSymbolLayer = style.layers.find(
+      (layer) => layer.type === "symbol"
+    )?.id;
+    map.addLayer(
+      {
+        id: "iium-3d-buildings",
+        source: "openmaptiles",
+        "source-layer": "building",
+        type: "fill-extrusion",
+        minzoom: 13.5,
+        paint: {
+          "fill-extrusion-color": isImmersive ? (sculptedColor as never) : "#e6dfd3",
+          "fill-extrusion-height": isImmersive
+            ? (sculptedHeight as never)
+            : ["coalesce", ["get", "render_height"], 12],
+          "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+          "fill-extrusion-opacity": isImmersive ? 0.94 : 0.78,
+          "fill-extrusion-vertical-gradient": true,
+        },
+      },
+      firstSymbolLayer
+    );
+  }
+}
 
 interface IiumCatMapProps {
   checkpoints: Checkpoint[];
@@ -72,6 +454,7 @@ interface IiumCatMapProps {
   onCancelPlacing: () => void;
   onMapClickForNewCheckpoint: (coords: { lat: number; lng: number }) => void;
   flyToTarget: { lng: number; lat: number; ts: number } | null;
+  discoveredCatIds?: Set<string>;
 }
 
 export function IiumCatMap({
@@ -87,64 +470,100 @@ export function IiumCatMap({
 }: IiumCatMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const world3DRef = useRef<Iium3DWorldController | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
   const isPlacingRef = useRef(isPlacingCheckpoint);
   const onMapClickRef = useRef(onMapClickForNewCheckpoint);
   const onSelectRef = useRef(onSelectCheckpoint);
 
-  const [mapStyle, setMapStyle] = useState<MapStyleKey>("liberty");
-  const [show3DBuildings, setShow3DBuildings] = useState(true);
-  const [mapReady, setMapReady] = useState(false);
-  const show3DBuildingsRef = useRef(show3DBuildings);
-
-  const sync3DBuildings = (map: maplibregl.Map, visible: boolean) => {
-    const style = map.getStyle();
-    if (!style?.layers) return;
-
-    const extrusionLayers = style.layers.filter(
-      (layer) => layer.type === "fill-extrusion"
-    );
-
-    if (extrusionLayers.length > 0) {
-      for (const layer of extrusionLayers) {
-        map.setLayoutProperty(
-          layer.id,
-          "visibility",
-          visible ? "visible" : "none"
-        );
-      }
-      return;
+  const [mapStyle, setMapStyle] = useState<MapStyleKey>("immersive");
+  const [atmosphere, setAtmosphere] = useState<AtmosphereMode>("day");
+  const [livingQuality, setLivingQuality] = useState<LivingQualityMode>(() => {
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return "lite";
     }
+    return "full";
+  });
+  const [show3DBuildings, setShow3DBuildings] = useState(true);
+  const [showTerrain, setShowTerrain] = useState(true);
+  const [mapReady, setMapReady] = useState(false);
 
-    if (visible && map.getSource("openmaptiles")) {
-      const firstSymbolLayer = style.layers.find(
-        (layer) => layer.type === "symbol"
-      )?.id;
-      map.addLayer(
-        {
-          id: "iium-3d-buildings",
-          source: "openmaptiles",
-          "source-layer": "building",
-          type: "fill-extrusion",
-          minzoom: 14,
-          paint: {
-            "fill-extrusion-color": "#e6dfd3",
-            "fill-extrusion-height": ["coalesce", ["get", "render_height"], 12],
-            "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-            "fill-extrusion-opacity": 0.72,
-          },
-        },
-        firstSymbolLayer
+  const mapStyleRef = useRef(mapStyle);
+  const atmosphereRef = useRef(atmosphere);
+  const livingQualityRef = useRef(livingQuality);
+  const show3DBuildingsRef = useRef(show3DBuildings);
+  const showTerrainRef = useRef(showTerrain);
+
+  const attach3DWorld = (map: maplibregl.Map) => {
+    if (mapStyleRef.current === "satellite") return;
+    if (!map.getLayer("iium-3d-living-world")) {
+      const controller = createIium3DWorldLayer(
+        atmosphereRef.current,
+        livingQualityRef.current
       );
+      controller.setVisible(show3DBuildingsRef.current);
+      world3DRef.current = controller;
+      map.addLayer(controller.layer);
+    } else {
+      world3DRef.current?.setAtmosphere(atmosphereRef.current);
+      world3DRef.current?.setQuality(livingQualityRef.current);
+      world3DRef.current?.setVisible(show3DBuildingsRef.current);
     }
   };
 
   useEffect(() => {
-    show3DBuildingsRef.current = show3DBuildings;
+    mapStyleRef.current = mapStyle;
+  }, [mapStyle]);
+
+  useEffect(() => {
+    livingQualityRef.current = livingQuality;
+    world3DRef.current?.setQuality(livingQuality);
+  }, [livingQuality]);
+
+  useEffect(() => {
+    atmosphereRef.current = atmosphere;
+    world3DRef.current?.setAtmosphere(atmosphere);
     const map = mapRef.current;
     if (!map || !map.isStyleLoaded()) return;
-    sync3DBuildings(map, show3DBuildings);
+    applyImmersiveStyle(
+      map,
+      mapStyleRef.current === "immersive",
+      atmosphere,
+      show3DBuildingsRef.current,
+      showTerrainRef.current
+    );
+  }, [atmosphere]);
+
+  useEffect(() => {
+    show3DBuildingsRef.current = show3DBuildings;
+    world3DRef.current?.setVisible(show3DBuildings);
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    applyImmersiveStyle(
+      map,
+      mapStyleRef.current === "immersive",
+      atmosphereRef.current,
+      show3DBuildings,
+      showTerrainRef.current
+    );
   }, [show3DBuildings]);
+
+  useEffect(() => {
+    showTerrainRef.current = showTerrain;
+    const map = mapRef.current;
+    if (!map || !map.isStyleLoaded()) return;
+    applyImmersiveStyle(
+      map,
+      mapStyleRef.current === "immersive",
+      atmosphereRef.current,
+      show3DBuildingsRef.current,
+      showTerrain
+    );
+    world3DRef.current?.syncTerrain();
+  }, [showTerrain]);
 
   useEffect(() => {
     isPlacingRef.current = isPlacingCheckpoint;
@@ -197,13 +616,14 @@ export function IiumCatMap({
 
     const map = new maplibregl.Map({
       container: containerRef.current,
-      style: MAP_STYLES.liberty.style,
+      style: MAP_STYLES.immersive.style,
       center: IIUM_CENTER,
-      zoom: 15.85,
-      pitch: 34,
-      bearing: -12,
+      zoom: 16.3,
+      pitch: 58,
+      bearing: -18,
       minZoom: 13.5,
-      maxZoom: 19,
+      maxZoom: 19.2,
+      maxPitch: 68,
       maxBounds: [
         [101.716, 3.236],
         [101.754, 3.269],
@@ -216,12 +636,30 @@ export function IiumCatMap({
     );
 
     map.on("load", () => {
-      sync3DBuildings(map, show3DBuildingsRef.current);
+      applyImmersiveStyle(
+        map,
+        mapStyleRef.current === "immersive",
+        atmosphereRef.current,
+        show3DBuildingsRef.current,
+        showTerrainRef.current
+      );
+      attach3DWorld(map);
       setMapReady(true);
     });
 
     map.on("style.load", () => {
-      sync3DBuildings(map, show3DBuildingsRef.current);
+      applyImmersiveStyle(
+        map,
+        mapStyleRef.current === "immersive",
+        atmosphereRef.current,
+        show3DBuildingsRef.current,
+        showTerrainRef.current
+      );
+      attach3DWorld(map);
+    });
+
+    map.on("idle", () => {
+      world3DRef.current?.syncTerrain();
     });
 
     map.on("click", (e) => {
@@ -253,47 +691,42 @@ export function IiumCatMap({
   // Switch map style cleanly
   const handleChangeStyle = (next: MapStyleKey) => {
     setMapStyle(next);
+    mapStyleRef.current = next;
     const map = mapRef.current;
-    if (map) {
+    if (!map) return;
+    if (next === "immersive") {
+      map.setStyle(MAP_STYLES.immersive.style);
+      map.easeTo({ pitch: 58, duration: 500 });
+    } else {
       map.setStyle(MAP_STYLES[next].style);
     }
   };
 
-  // Fly to checkpoint when requested (padded for right-hand drawer when open)
+  // Cinematic flyTo when selecting a checkpoint
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !flyToTarget) return;
     const isWide = typeof window !== "undefined" && window.innerWidth >= 900;
     map.flyTo({
       center: [flyToTarget.lng, flyToTarget.lat],
-      zoom: Math.max(map.getZoom(), 16.6),
-      pitch: 36,
+      zoom: Math.max(map.getZoom(), 17.2),
+      pitch: show3DBuildingsRef.current ? 60 : 0,
       padding: {
-        top: 48,
-        bottom: 96,
+        top: 72,
+        bottom: 120,
         left: 32,
         right: selectedCheckpointId && isWide ? 405 : 32,
       },
-      duration: 850,
+      duration: 900,
       essential: true,
     });
   }, [flyToTarget, selectedCheckpointId]);
 
-  // Sync checkpoint HTML markers
+  // Sync PokéStop-style Beacons & Living Bobbing Pixel Cat Markers
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
 
-    // Remove stale markers
-    const validIds = new Set(checkpoints.map((c) => c.id));
-    markersRef.current.forEach((marker, id) => {
-      if (!validIds.has(id)) {
-        marker.remove();
-        markersRef.current.delete(id);
-      }
-    });
-
-    // Rebuild markers cleanly so avatars/counts/selected rings stay in sync
     markersRef.current.forEach((marker) => marker.remove());
     markersRef.current.clear();
 
@@ -302,60 +735,82 @@ export function IiumCatMap({
       const cpCats = stat?.cats ?? [];
       const leadCat = cpCats[0];
       const isSelected = cp.id === selectedCheckpointId;
-      const isAlert = stat?.hasMissing || cp.food_status === "needs_refill";
+      const isMissing = Boolean(stat?.hasMissing);
+      const needsRefill = cp.food_status === "needs_refill";
+      const isLow = cp.food_status === "low";
+
+      const ringColor = isMissing
+        ? "#ef4444"
+        : needsRefill
+          ? "#f97316"
+          : isLow
+            ? "#f59e0b"
+            : "#10b981";
+
+      const moodBadge = isMissing
+        ? `<span class="mb-0.5 rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[9px] font-black tracking-wide text-white shadow-md">🚨 MISSING</span>`
+        : needsRefill
+          ? `<span class="mb-0.5 rounded-full bg-[#f97316] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-md">🍖 Refill</span>`
+          : stat?.hasAdoption
+            ? `<span class="mb-0.5 rounded-full bg-[#ec4899] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-md">💛 Adopt</span>`
+            : cpCats.length > 0
+              ? `<span class="mb-0.5 rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-extrabold text-[#0f766e] shadow-sm border border-[#d1fae5]">💚 Fed</span>`
+              : "";
 
       const el = document.createElement("button");
       el.type = "button";
-      el.className = "iium-marker-btn group relative flex flex-col items-center focus:outline-none cursor-pointer";
+      el.className =
+        "iium-marker-btn group relative flex flex-col items-center focus:outline-none cursor-pointer";
       el.setAttribute("aria-label", `${cp.name} — ${cpCats.length} cats`);
 
-      const borderColor = isSelected
-        ? "#0f766e"
-        : stat?.hasMissing
-          ? "#cf3d35"
-          : cp.food_status === "needs_refill"
-            ? "#d97706"
-            : "#0f766e";
-
-      const badgeBg = stat?.hasMissing
-        ? "#cf3d35"
-        : cp.category === "care_point"
-          ? "#4f46e5"
-          : cp.category === "shelter"
-            ? "#c86d44"
-            : "#0f766e";
+      const shortName = cp.name
+        .replace(" & Feeding Spot", "")
+        .replace(" Courtyard", "")
+        .replace(" Walkway", "");
 
       el.innerHTML = `
-        <div class="relative flex items-center justify-center">
-          ${
-            isAlert || isSelected
-              ? `<span class="animate-pulse-ring absolute inset-0 rounded-2xl" style="background:${borderColor}; opacity:0.35;"></span>`
-              : ""
-          }
-          <div class="relative flex items-center justify-center rounded-2xl bg-white p-1 shadow-lg transition-all ${
-            isSelected ? "scale-110 ring-4 ring-[#0f766e]/25" : ""
-          }" style="border: 2.5px solid ${borderColor};">
+        <div class="relative flex flex-col items-center" style="perspective: 220px;">
+          ${moodBadge}
+          <div class="relative z-10 flex items-center justify-center ${
+            leadCat ? "animate-float-bob" : ""
+          }">
+            <div class="relative flex items-center justify-center rounded-2xl bg-white/95 p-1 shadow-[0_10px_22px_rgba(15,23,42,0.22)] transition-all ${
+              isSelected ? "scale-115 ring-4 ring-[#0f766e]/30" : ""
+            }" style="border: 2.5px solid ${ringColor};">
+              ${
+                leadCat
+                  ? `<img src="${leadCat.pixel_avatar_url}" alt="${leadCat.name}" class="pixelated h-10 w-10 rounded-xl object-cover bg-[#faf7f2]" />`
+                  : `<div class="flex h-9 w-9 items-center justify-center rounded-xl bg-[#ecfdf5] text-[#0f766e] font-bold text-xs">🐾</div>`
+              }
+              <span class="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-black text-white shadow-sm" style="background:${ringColor};">
+                ${cpCats.length}
+              </span>
+            </div>
+          </div>
+
+          <!-- 3D Ground-Projected PokéStop Beacon Ring -->
+          <div class="relative -mt-2 flex h-6 w-14 items-center justify-center pointer-events-none">
             ${
-              leadCat
-                ? `<img src="${leadCat.pixel_avatar_url}" alt="${leadCat.name}" class="pixelated h-10 w-10 rounded-xl object-cover bg-[#faf7f2]" />`
-                : `<div class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#e6f4f1] text-[#0f766e] font-bold text-xs">🐾</div>`
+              isMissing
+                ? `<span class="animate-missing-radar absolute h-11 w-11 rounded-full border-[3px]" style="border-color:${ringColor}; background:${ringColor}33;"></span>`
+                : isSelected || needsRefill
+                  ? `<span class="animate-beacon-ripple absolute h-10 w-10 rounded-full border-2" style="border-color:${ringColor}; background:${ringColor}22;"></span>`
+                  : ""
             }
-            <span class="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-extrabold text-white shadow-sm" style="background:${badgeBg};">
-              ${cpCats.length}
-            </span>
-            ${
-              stat?.hasMissing
-                ? `<span title="Missing cat nearby" class="absolute -left-2 -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#cf3d35] text-[10px] font-black text-white shadow-sm">!</span>`
-                : ""
-            }
+            <span class="beacon-ring-3d h-9 w-9 rounded-full border-[3px]" style="border-color:${ringColor}; background:${ringColor}28; box-shadow: 0 0 12px ${ringColor}88;"></span>
           </div>
         </div>
-        <div class="mt-1 max-w-[140px] truncate rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-md backdrop-blur-xs transition-all ${
+
+        <!-- Compact Apple Maps–style Pill Label -->
+        <div class="-mt-0.5 flex max-w-[148px] items-center gap-1 truncate rounded-full border px-2.5 py-0.5 text-[10.5px] font-extrabold shadow-md backdrop-blur-md transition-all ${
           isSelected
             ? "border-[#0f766e] bg-[#0f766e] text-white"
-            : "border-[#e5ddd0] bg-white/95 text-[#182320] group-hover:bg-[#182320] group-hover:text-white"
+            : "border-white/80 bg-white/92 text-[#182320] group-hover:bg-[#182320] group-hover:text-white"
         }">
-          ${cp.name.replace(" & Feeding Spot", "").replace(" Courtyard", "")}
+          <span class="size-1.5 shrink-0 rounded-full" style="background:${
+            isSelected ? "#5eead4" : ringColor
+          };"></span>
+          <span class="truncate">${shortName}</span>
         </div>
       `;
 
@@ -382,8 +837,8 @@ export function IiumCatMap({
     const map = mapRef.current;
     if (map) {
       map.easeTo({
-        pitch: next ? Math.max(map.getPitch(), 34) : 0,
-        duration: 450,
+        pitch: next ? 58 : 0,
+        duration: 500,
       });
     }
   };
@@ -391,10 +846,10 @@ export function IiumCatMap({
   const handleRecenter = () => {
     mapRef.current?.flyTo({
       center: IIUM_CENTER,
-      zoom: 15.85,
-      pitch: 34,
-      bearing: -12,
-      padding: { top: 24, bottom: 24, left: 24, right: 24 },
+      zoom: 16.3,
+      pitch: show3DBuildings ? 58 : 0,
+      bearing: -18,
+      padding: { top: 64, bottom: 100, left: 24, right: 24 },
       duration: 850,
     });
   };
@@ -405,11 +860,11 @@ export function IiumCatMap({
 
       {/* Subtle loading veil before first tile paint */}
       {!mapReady && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#faf7f2]/70 backdrop-blur-[2px]">
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#f3f1ec]/80 backdrop-blur-[2px]">
           <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3 shadow-lg">
             <span className="size-3 animate-ping rounded-full bg-primary" />
             <span className="text-sm font-bold text-foreground">
-              Loading IIUM Gombak OpenFreeMap...
+              Loading IIUM Gombak 3D Atlas...
             </span>
           </div>
         </div>
@@ -417,7 +872,7 @@ export function IiumCatMap({
 
       {/* Drop Checkpoint Banner */}
       {isPlacingCheckpoint && (
-        <div className="absolute left-1/2 top-4 z-20 flex -translate-x-1/2 items-center gap-3 rounded-2xl border-2 border-primary bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md">
+        <div className="absolute left-1/2 top-20 z-20 flex -translate-x-1/2 items-center gap-3 rounded-2xl border-2 border-primary bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md">
           <div className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <MapPinPlus className="size-4" />
           </div>
@@ -441,18 +896,18 @@ export function IiumCatMap({
         </div>
       )}
 
-      {/* Floating Map Controls (Recenter + 3D Buildings + Style Switcher stacked cleanly on bottom-left) */}
-      <div className="absolute bottom-5 left-3.5 z-10 flex flex-col items-start gap-2">
+      {/* Floating Map Controls (Bottom-Left) */}
+      <div className="absolute bottom-5 left-3.5 z-10 hidden flex-col items-start gap-2 sm:flex">
         <div className="flex items-center gap-1.5">
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={handleRecenter}
-            className="h-8 rounded-xl bg-card/95 px-3 text-xs shadow-lg backdrop-blur-md"
+            className="h-8 rounded-full border-white/80 bg-white/90 px-3 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
           >
             <Compass className="size-3.5 text-primary" />
-            Recenter IIUM
+            Recenter
           </Button>
           <Button
             type="button"
@@ -461,16 +916,77 @@ export function IiumCatMap({
             aria-pressed={show3DBuildings}
             onClick={handleToggle3DBuildings}
             className={cn(
-              "h-8 rounded-xl px-3 text-xs shadow-lg backdrop-blur-md",
-              !show3DBuildings && "bg-card/95"
+              "h-8 rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
+              !show3DBuildings && "border-white/80 bg-white/90"
             )}
           >
             <Building2 className="size-3.5" />
-            3D Buildings
+            3D
           </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant={showTerrain ? "default" : "outline"}
+            aria-pressed={showTerrain}
+            onClick={() => setShowTerrain((t) => !t)}
+            title="Toggle 3D Gombak terrain topography and elevation"
+            className={cn(
+              "h-8 rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
+              !showTerrain && "border-white/80 bg-white/90"
+            )}
+          >
+            <Mountain className="size-3.5" />
+            Terrain
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant={livingQuality === "full" ? "default" : "outline"}
+            onClick={() =>
+              setLivingQuality((q) => (q === "full" ? "lite" : "full"))
+            }
+            title="Toggle animated water, traffic, walkers, and swaying trees"
+            className={cn(
+              "h-8 rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
+              livingQuality !== "full" && "border-white/80 bg-white/90"
+            )}
+          >
+            <Sparkles className="size-3.5" />
+            {livingQuality === "full" ? "Live 3D" : "Lite 3D"}
+          </Button>
+
+          {/* Day / Golden Hour / Night Atmosphere Toggle */}
+          {mapStyle === "immersive" && (
+            <div className="flex items-center gap-0.5 rounded-full border border-white/80 bg-white/90 p-0.5 shadow-lg backdrop-blur-md">
+              {(
+                [
+                  ["day", Sun, "Daylight"],
+                  ["golden", Sunset, "Golden Hour"],
+                  ["night", Moon, "Night"],
+                ] as const
+              ).map(([mode, Icon, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  title={label}
+                  onClick={() => setAtmosphere(mode)}
+                  className={cn(
+                    "flex size-7 items-center justify-center rounded-full transition cursor-pointer",
+                    atmosphere === mode
+                      ? "bg-[#182320] text-[#fef3c7] shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Icon className="size-3.5" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-card/95 p-1 shadow-lg backdrop-blur-md">
+        <div className="flex items-center gap-1 rounded-full border border-white/80 bg-white/90 p-1 shadow-lg backdrop-blur-md">
           <span className="flex items-center gap-1 px-1.5 text-[11px] font-bold text-muted-foreground">
             <Layers className="size-3.5 text-primary" />
           </span>
@@ -480,7 +996,7 @@ export function IiumCatMap({
               type="button"
               onClick={() => handleChangeStyle(key)}
               className={cn(
-                "rounded-lg px-2 py-1 text-[11px] font-bold transition-all cursor-pointer",
+                "rounded-full px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer",
                 mapStyle === key
                   ? "bg-primary text-primary-foreground shadow-xs"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground"

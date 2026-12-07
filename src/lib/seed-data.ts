@@ -75,8 +75,8 @@ export const SEED_CHECKPOINTS: Checkpoint[] = [
     category: "feeding_spot",
     description:
       "Bustling HS Cafe terrace and shaded walkway. Multiple ear-tipped regulars greet students during lunch hour.",
-    lat: 3.25307,
-    lng: 101.73636,
+    lat: 3.25095,
+    lng: 101.7346,
     feeding_schedule: "8:00 AM, 1:00 PM & 7:00 PM",
     food_status: "stocked",
     last_fed_at: hoursAgo(3),
@@ -180,8 +180,8 @@ export const SEED_CHECKPOINTS: Checkpoint[] = [
     category: "shelter",
     description:
       "Covered courtyard at Ahmad Ibrahim Kulliyyah of Laws. Known for its dignified tortoiseshell mascot.",
-    lat: 3.25389,
-    lng: 101.73639,
+    lat: 3.25122,
+    lng: 101.73856,
     feeding_schedule: "8:30 AM & 5:30 PM",
     food_status: "stocked",
     last_fed_at: hoursAgo(4),

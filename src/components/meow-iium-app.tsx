@@ -4,19 +4,21 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
   AlertTriangle,
+  BookOpen,
   Camera,
-  Cat as CatIcon,
   Database,
   Heart,
   MapPin,
   MapPinPlus,
   Megaphone,
-  PanelLeftClose,
-  PanelLeftOpen,
+  PawPrint,
+  Radio,
   Scissors,
   Search,
   Shield,
   ShieldCheck,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { IiumCatMap } from "@/components/map/iium-cat-map";
 import { CheckpointDrawer } from "@/components/checkpoints/checkpoint-drawer";
@@ -58,6 +60,7 @@ import type {
 import { cn, formatTimeAgo } from "@/lib/utils";
 
 const BRAND_SPRITE = createPixelCatSprite("oyen");
+const MEOWDEX_STORAGE_KEY = "meow_iium_discovered_cats_v1";
 
 export function MeowIiumApp() {
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
@@ -66,14 +69,20 @@ export function MeowIiumApp() {
   const [dataMode, setDataMode] = useState<"supabase" | "demo">("demo");
   const [isLoading, setIsLoading] = useState(true);
 
-  // Navigation & selection state
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // Floating Explorer Sheet & Dock state
+  const [explorerOpen, setExplorerOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<"spots" | "cats" | "notices">(
-    "spots"
+    "cats"
   );
+  const [spotMenuOpen, setSpotMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [zoneFilter, setZoneFilter] = useState<string>("all");
   const [catStatusFilter, setCatStatusFilter] = useState<string>("all");
+
+  // Meowdex discovered cats (localStorage)
+  const [discoveredCatIds, setDiscoveredCatIds] = useState<Set<string>>(
+    () => new Set()
+  );
 
   const [selectedCheckpointId, setSelectedCheckpointId] = useState<
     string | null
@@ -117,6 +126,44 @@ export function MeowIiumApp() {
       setToastMessage((curr) => (curr === msg ? null : curr));
     }, 3400);
   }, []);
+
+  // Load Meowdex discovered state from localStorage
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(MEOWDEX_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setDiscoveredCatIds(new Set(parsed.filter((x) => typeof x === "string")));
+        }
+      }
+    } catch {
+      // ignore storage read errors
+    }
+  }, []);
+
+  const unlockCatInMeowdex = useCallback(
+    (cat: Cat, announceUnlock = true) => {
+      setDiscoveredCatIds((prev) => {
+        if (prev.has(cat.id)) return prev;
+        const next = new Set(prev);
+        next.add(cat.id);
+        try {
+          window.localStorage.setItem(
+            MEOWDEX_STORAGE_KEY,
+            JSON.stringify(Array.from(next))
+          );
+        } catch {
+          // ignore storage write errors
+        }
+        if (announceUnlock) {
+          showToast(`✨ Meowdex Unlocked: ${cat.name}!`);
+        }
+        return next;
+      });
+    },
+    [showToast]
+  );
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -211,7 +258,7 @@ export function MeowIiumApp() {
     );
   }, [selectedCheckpointId, announcements]);
 
-  // Filtered sidebar lists
+  // Filtered checkpoints (also reflected live on the 3D map!)
   const filteredCheckpoints = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return checkpoints.filter((cp) => {
@@ -253,9 +300,17 @@ export function MeowIiumApp() {
     });
   }, [cats, catStatusFilter, searchQuery, checkpointMap]);
 
+  const nearbyCats = useMemo(() => cats.slice(0, 3), [cats]);
+
+  const discoveredCount = useMemo(
+    () => cats.filter((c) => discoveredCatIds.has(c.id)).length,
+    [cats, discoveredCatIds]
+  );
+
   // Handlers
   const handleSelectCheckpoint = useCallback(
     (checkpointId: string) => {
+      setSpotMenuOpen(false);
       setSelectedCheckpointId(checkpointId);
       const cp = checkpointMap.get(checkpointId);
       if (cp) {
@@ -266,11 +321,23 @@ export function MeowIiumApp() {
   );
 
   const handleJumpToCheckpoint = useCallback((cp: Checkpoint) => {
+    setSpotMenuOpen(false);
     setSelectedCheckpointId(cp.id);
     setFlyToTarget({ lng: cp.lng, lat: cp.lat, ts: Date.now() });
   }, []);
 
+  const handleInspectCat = useCallback(
+    (cat: Cat) => {
+      setSelectedCat(cat);
+      unlockCatInMeowdex(cat, true);
+      const cp = checkpointMap.get(cat.checkpoint_id);
+      if (cp) handleJumpToCheckpoint(cp);
+    },
+    [checkpointMap, handleJumpToCheckpoint, unlockCatInMeowdex]
+  );
+
   const handleOpenAddCat = (checkpointId?: string | null) => {
+    setSpotMenuOpen(false);
     setAddCatDefaultCp(checkpointId ?? selectedCheckpointId ?? null);
     setAddCatOpen(true);
   };
@@ -280,6 +347,7 @@ export function MeowIiumApp() {
     catId: string | null = null,
     checkpointId: string | null = null
   ) => {
+    setSpotMenuOpen(false);
     setNewAnnPreset({ type, catId, checkpointId });
     setNewAnnOpen(true);
   };
@@ -290,6 +358,7 @@ export function MeowIiumApp() {
   ) => {
     const createdCat = await createCatRecord(input);
     setCats((prev) => [createdCat, ...prev]);
+    unlockCatInMeowdex(createdCat, false);
 
     const cp = checkpointMap.get(createdCat.checkpoint_id);
     if (alsoAnnounce) {
@@ -324,7 +393,7 @@ export function MeowIiumApp() {
     if (cp) {
       handleJumpToCheckpoint(cp);
     }
-    showToast(`${createdCat.name}'s pixel avatar & profile saved!`);
+    showToast(`✨ ${createdCat.name} added & unlocked in your Meowdex!`);
   };
 
   const handleSubmitAnnouncement = async (input: NewAnnouncementInput) => {
@@ -343,7 +412,7 @@ export function MeowIiumApp() {
       );
     }
     setActiveTab("notices");
-    setSidebarOpen(true);
+    setExplorerOpen(true);
     showToast("Announcement published to the IIUM board!");
   };
 
@@ -373,8 +442,8 @@ export function MeowIiumApp() {
     );
     showToast(
       status === "stocked"
-        ? "Checkpoint marked as freshly fed!"
-        : "Checkpoint flagged as needing refill."
+        ? "💚 +1 Fed! Beacon refreshed & cats are happy!"
+        : "🍖 Checkpoint flagged as needing refill."
     );
   };
 
@@ -387,7 +456,9 @@ export function MeowIiumApp() {
     setSelectedCat((prev) =>
       prev && prev.id === catId ? { ...prev, last_seen_at: nowIso } : prev
     );
-    showToast("Cat sighting timestamp updated!");
+    const cat = cats.find((c) => c.id === catId);
+    if (cat) unlockCatInMeowdex(cat, false);
+    showToast("✨ Sighting logged & synced to Meowdex!");
   };
 
   const handleSubmitNewCheckpoint = async (input: NewCheckpointInput) => {
@@ -442,140 +513,160 @@ export function MeowIiumApp() {
     showToast("Demo data reset to default IIUM Gombak checkpoints.");
   };
 
-  return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background">
-      {/* Top Header Bar */}
-      <header className="z-30 flex h-15 shrink-0 items-center justify-between gap-3 border-b border-border bg-card/95 px-3.5 backdrop-blur-md">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={() => setSidebarOpen((v) => !v)}
-            aria-label="Toggle explorer sidebar"
-            className="shrink-0"
-          >
-            {sidebarOpen ? (
-              <PanelLeftClose className="size-4.5 text-foreground" />
-            ) : (
-              <PanelLeftOpen className="size-4.5 text-foreground" />
-            )}
-          </Button>
+  const openExplorerTab = (tab: "spots" | "cats" | "notices") => {
+    setSpotMenuOpen(false);
+    if (explorerOpen && activeTab === tab) {
+      setExplorerOpen(false);
+    } else {
+      setActiveTab(tab);
+      setExplorerOpen(true);
+    }
+  };
 
-          <div className="flex items-center gap-2.5 min-w-0">
+  return (
+    <div className="relative h-screen w-screen overflow-hidden bg-[#f3f1ec]">
+      {/* Full-Bleed 3D Campus Overworld Map */}
+      <main className="relative h-full w-full">
+        <IiumCatMap
+          checkpoints={filteredCheckpoints}
+          cats={cats}
+          announcements={announcements}
+          selectedCheckpointId={selectedCheckpointId}
+          onSelectCheckpoint={handleSelectCheckpoint}
+          isPlacingCheckpoint={isAdmin && isPlacingCheckpoint}
+          onCancelPlacing={() => setIsPlacingCheckpoint(false)}
+          onMapClickForNewCheckpoint={(coords) => {
+            if (!isAdmin) return;
+            setPendingCoords(coords);
+            setAddCheckpointOpen(true);
+          }}
+          flyToTarget={flyToTarget}
+          discoveredCatIds={discoveredCatIds}
+        />
+
+        {/* TOP-LEFT FLOATING GAME BRAND + ZONE FILTER PILLS */}
+        <div className="pointer-events-none absolute left-3.5 top-3.5 z-20 flex flex-col items-start gap-2">
+          <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/80 bg-white/92 py-1.5 pl-2 pr-3.5 shadow-lg backdrop-blur-md">
             <img
               src={BRAND_SPRITE}
               alt="MeowIIUM mascot"
-              className="pixelated h-9 w-9 shrink-0 rounded-xl border-2 border-primary/30 bg-[#e6f4f1] shadow-xs"
+              className="pixelated h-8 w-8 shrink-0 rounded-full border-2 border-primary/30 bg-[#e6f4f1]"
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <h1 className="truncate text-base font-extrabold tracking-tight text-foreground">
-                  Meow<span className="text-primary">IIUM</span>
-                </h1>
-                <span className="hidden rounded-md bg-accent px-1.5 py-0.5 font-[family-name:var(--font-pixel)] text-[9px] text-accent-foreground sm:inline-block">
-                  GOMBAK ATLAS
-                </span>
-              </div>
-              <p className="hidden text-[11px] font-medium text-muted-foreground lg:block">
-                Interactive IIUM Cat Checkpoints · Pixel Avatars · Community
-                Alerts
-              </p>
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm font-black tracking-tight text-[#182320]">
+                Meow<span className="text-primary">IIUM</span>
+              </h1>
+              <span className="hidden rounded-full bg-[#e6f4f1] px-2 py-0.5 font-[family-name:var(--font-pixel)] text-[8px] font-bold text-[#0f766e] sm:inline-block">
+                3D ATLAS
+              </span>
+              <span className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground">
+                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                {cats.length} Cats · {checkpoints.length} Spots
+              </span>
             </div>
           </div>
 
-          {/* Quick Campus Stats */}
-          <div className="ml-3 hidden items-center gap-1.5 xl:flex">
-            <Badge variant="secondary" className="gap-1">
-              <MapPin className="size-3 text-primary" />
-              {checkpoints.length} Spots
-            </Badge>
-            <Badge variant="secondary" className="gap-1">
-              <CatIcon className="size-3 text-[#c86d44]" />
-              {cats.length} Cats
-            </Badge>
-            {activeMissingAnnouncements.length > 0 && (
+          {/* Quick Zone Filter Pills */}
+          <div className="pointer-events-auto flex flex-wrap items-center gap-1">
+            {[
+              ["all", "All"],
+              ["Central Campus", "Central"],
+              ["Kulliyyah Zone", "Kulliyyah"],
+              ["Mahallah Zone", "Mahallah"],
+              ["needs_refill", "🍖 Hungry"],
+            ].map(([val, lbl]) => (
               <button
+                key={val}
                 type="button"
-                onClick={() => {
-                  setActiveTab("notices");
-                  setSidebarOpen(true);
-                }}
-                className="cursor-pointer"
+                onClick={() => setZoneFilter(val)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
+                  zoneFilter === val
+                    ? "border-[#0f766e] bg-[#0f766e] text-white"
+                    : "border-white/80 bg-white/88 text-[#182320] hover:bg-white"
+                )}
               >
-                <Badge variant="crimson" className="gap-1">
-                  <AlertTriangle className="size-3" />
-                  {activeMissingAnnouncements.length} Missing
-                </Badge>
+                {lbl}
               </button>
-            )}
+            ))}
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* TOP-CENTER FLOATING MISSING CAT RESCUE BEACON PILL */}
+        {!isPlacingCheckpoint &&
+          activeMissingAnnouncements.length > 0 &&
+          !selectedCheckpoint && (
+            <button
+              type="button"
+              onClick={() => {
+                const topMissing = activeMissingAnnouncements[0];
+                const cp = topMissing.checkpoint_id
+                  ? checkpointMap.get(topMissing.checkpoint_id)
+                  : null;
+                if (cp) handleJumpToCheckpoint(cp);
+                setActiveTab("notices");
+                setExplorerOpen(true);
+              }}
+              className="absolute left-1/2 top-3.5 z-20 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-red-300 bg-gradient-to-r from-[#dc2626] to-[#ea580c] py-1.5 pl-2 pr-3.5 text-left text-white shadow-[0_10px_24px_rgba(220,38,38,0.4)] transition hover:scale-[1.02] cursor-pointer lg:flex"
+            >
+              {activeMissingAnnouncements[0].pixel_avatar_url && (
+                <img
+                  src={activeMissingAnnouncements[0].pixel_avatar_url}
+                  alt="Missing cat"
+                  className="pixelated h-7 w-7 shrink-0 rounded-full border border-white/60 bg-white/20"
+                />
+              )}
+              <div className="max-w-[230px]">
+                <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-red-100">
+                  <AlertTriangle className="size-2.5" />
+                  Missing Cat Radar
+                </span>
+                <p className="truncate text-[11px] font-extrabold">
+                  {activeMissingAnnouncements[0].title}
+                </p>
+              </div>
+            </button>
+          )}
+
+        {/* TOP-RIGHT COMPACT SYSTEM PILLS */}
+        <div className="absolute right-3.5 top-3.5 z-20 flex items-center gap-1.5">
           {isAdmin && (
             <Button
               type="button"
               size="sm"
-              variant={isPlacingCheckpoint ? "secondary" : "outline"}
+              variant={isPlacingCheckpoint ? "default" : "outline"}
               onClick={() => setIsPlacingCheckpoint((v) => !v)}
-              className={cn(
-                "hidden md:inline-flex",
-                isPlacingCheckpoint && "border-primary text-primary ring-2 ring-primary/20"
-              )}
+              className="h-8 rounded-full border-white/80 bg-white/92 px-3 text-xs font-bold shadow-lg backdrop-blur-md"
             >
               <MapPinPlus className="size-3.5 text-primary" />
               {isPlacingCheckpoint ? "Click Map..." : "Pin Spot"}
             </Button>
           )}
 
-          <Button
-            type="button"
-            size="sm"
-            variant="terracotta"
-            onClick={() => handleOpenNewAnnouncement("missing", null, null)}
-          >
-            <Megaphone className="size-3.5" />
-            <span className="hidden sm:inline">Announce</span>
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            variant="default"
-            onClick={() => handleOpenAddCat(null)}
-          >
-            <Camera className="size-3.5" />
-            <span>Upload Cat</span>
-          </Button>
-
           <button
             type="button"
             onClick={() => setAdminDialogOpen(true)}
             title={isAdmin ? "Admin mode active" : "Admin sign in"}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition cursor-pointer",
+              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold shadow-lg backdrop-blur-md transition cursor-pointer",
               isAdmin
-                ? "border-primary/40 bg-primary/10 text-primary hover:bg-primary/15"
-                : "border-border bg-background text-muted-foreground hover:bg-secondary hover:text-foreground"
+                ? "border-primary/40 bg-[#0f766e] text-white"
+                : "border-white/80 bg-white/92 text-[#182320] hover:bg-white"
             )}
           >
             {isAdmin ? (
-              <ShieldCheck className="size-3.5 text-primary" />
+              <ShieldCheck className="size-3.5" />
             ) : (
-              <Shield className="size-3.5" />
+              <Shield className="size-3.5 text-muted-foreground" />
             )}
-            <span className="hidden lg:inline">
-              {isAdmin ? "Admin" : "Admin"}
-            </span>
+            <span className="hidden sm:inline">Admin</span>
           </button>
 
           <button
             type="button"
             onClick={() => setSupabaseDialogOpen(true)}
             title="Supabase database status"
-            className="hidden items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-[11px] font-bold text-foreground transition hover:bg-secondary cursor-pointer sm:inline-flex"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/80 bg-white/92 px-3 text-[11px] font-bold text-[#182320] shadow-lg backdrop-blur-md transition hover:bg-white cursor-pointer"
           >
             <span
               className={cn(
@@ -584,358 +675,430 @@ export function MeowIiumApp() {
               )}
             />
             <Database className="size-3.5 text-muted-foreground" />
-            <span className="hidden lg:inline">
-              {dataMode === "supabase" ? "Supabase" : "Demo DB"}
+            <span className="hidden sm:inline">
+              {dataMode === "supabase" ? "Live DB" : "Demo"}
             </span>
           </button>
         </div>
-      </header>
 
-      {/* Main Split Workspace */}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Explorer Sidebar */}
-        <aside
-          className={cn(
-            "z-20 flex h-full shrink-0 flex-col border-r border-border bg-background transition-all duration-200",
-            sidebarOpen
-              ? "w-full max-w-[350px] sm:w-[350px]"
-              : "w-0 overflow-hidden border-r-0"
-          )}
-        >
-          {/* Search Input */}
-          <div className="border-b border-border bg-card p-3">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search KICT, Mahallah Ali, Oyen..."
-                className="pl-9 bg-background"
-              />
-            </div>
-          </div>
-
-          <Tabs
-            value={activeTab}
-            onValueChange={(v) =>
-              setActiveTab(v as "spots" | "cats" | "notices")
-            }
-            className="flex min-h-0 flex-1 flex-col"
-          >
-            <div className="border-b border-border bg-card px-3 pb-2.5">
-              <TabsList className="grid w-full grid-cols-3">
-                <TabsTrigger value="spots">
-                  Spots ({checkpoints.length})
-                </TabsTrigger>
-                <TabsTrigger value="cats">Cats ({cats.length})</TabsTrigger>
-                <TabsTrigger value="notices" className="gap-1">
-                  Notices
-                  {activeAnnouncementCount > 0 && (
-                    <span className="rounded-full bg-[#c86d44] px-1.5 py-0.2 text-[10px] font-extrabold text-white">
-                      {activeAnnouncementCount}
-                    </span>
-                  )}
-                </TabsTrigger>
-              </TabsList>
+        {/* FLOATING GLASS EXPLORER / MEOWDEX SHEET (Left on desktop, bottom overlay on mobile) */}
+        {explorerOpen && (
+          <aside className="absolute bottom-24 left-3.5 top-28 z-20 flex w-[calc(100vw-28px)] max-w-[365px] flex-col overflow-hidden rounded-3xl border border-white/85 bg-white/94 shadow-[0_20px_50px_rgba(15,23,42,0.22)] backdrop-blur-xl">
+            <div className="flex items-center gap-2 border-b border-border/70 p-3">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search KICT, Mahallah Ali, Oyen..."
+                  className="h-8 rounded-full bg-background/80 pl-8 text-xs"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => setExplorerOpen(false)}
+                aria-label="Close explorer"
+                className="flex size-8 items-center justify-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/80 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
             </div>
 
-            {/* TAB 1: Checkpoints List */}
-            <TabsContent
-              value="spots"
-              className="mt-0 flex min-h-0 flex-1 flex-col"
+            <Tabs
+              value={activeTab}
+              onValueChange={(v) =>
+                setActiveTab(v as "spots" | "cats" | "notices")
+              }
+              className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2.5">
-                {[
-                  ["all", "All"],
-                  ["Central Campus", "Central"],
-                  ["Kulliyyah Zone", "Kulliyyah"],
-                  ["Mahallah Zone", "Mahallah"],
-                  ["needs_refill", "Needs Refill"],
-                ].map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setZoneFilter(val)}
-                    className={cn(
-                      "rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
-                      zoneFilter === val
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-secondary text-muted-foreground hover:text-foreground"
-                    )}
+              <div className="border-b border-border/70 px-3 py-2">
+                <TabsList className="grid w-full grid-cols-3 rounded-full">
+                  <TabsTrigger value="cats" className="rounded-full text-xs">
+                    Meowdex ({discoveredCount}/{cats.length})
+                  </TabsTrigger>
+                  <TabsTrigger value="spots" className="rounded-full text-xs">
+                    Spots ({filteredCheckpoints.length})
+                  </TabsTrigger>
+                  <TabsTrigger
+                    value="notices"
+                    className="gap-1 rounded-full text-xs"
                   >
-                    {lbl}
-                  </button>
-                ))}
+                    Radar
+                    {activeAnnouncementCount > 0 && (
+                      <span className="rounded-full bg-[#ef4444] px-1.5 text-[9px] font-black text-white">
+                        {activeAnnouncementCount}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                </TabsList>
               </div>
 
-              <ScrollArea className="flex-1">
-                <div className="space-y-2 p-3">
-                  {isLoading ? (
-                    <p className="py-8 text-center text-xs text-muted-foreground">
-                      Loading IIUM checkpoints...
-                    </p>
-                  ) : filteredCheckpoints.length === 0 ? (
-                    <p className="py-8 text-center text-xs text-muted-foreground">
-                      No checkpoints match your filter.
-                    </p>
-                  ) : (
-                    filteredCheckpoints.map((cp) => {
-                      const cpCats = catsByCheckpoint.get(cp.id) ?? [];
-                      const isSelected = cp.id === selectedCheckpointId;
+              {/* TAB 1: MEOWDEX (Silhouette-to-Unlock Collectible Grid) */}
+              <TabsContent
+                value="cats"
+                className="mt-0 flex min-h-0 flex-1 flex-col"
+              >
+                <div className="border-b border-border/70 px-3 py-2.5">
+                  <div className="flex items-center justify-between text-[11px] font-extrabold text-[#182320]">
+                    <span className="flex items-center gap-1 text-primary">
+                      <Sparkles className="size-3.5" />
+                      IIUM Catdex Progress
+                    </span>
+                    <span>
+                      {discoveredCount} / {cats.length} Spotted
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-secondary">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#10b981] to-[#0f766e] transition-all duration-500"
+                      style={{
+                        width: `${
+                          cats.length > 0
+                            ? Math.round((discoveredCount / cats.length) * 100)
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {[
+                      ["all", "All"],
+                      ["campus_resident", "Residents"],
+                      ["for_adoption", "Adopt"],
+                      ["missing", "Missing"],
+                    ].map(([val, lbl]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setCatStatusFilter(val)}
+                        className={cn(
+                          "rounded-full px-2.5 py-0.5 text-[10px] font-bold transition cursor-pointer",
+                          catStatusFilter === val
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-secondary text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <ScrollArea className="flex-1">
+                  <div className="grid grid-cols-2 gap-2 p-3">
+                    {filteredCats.map((cat) => {
+                      const cp = checkpointMap.get(cat.checkpoint_id);
+                      const isDiscovered = discoveredCatIds.has(cat.id);
                       return (
                         <button
-                          key={cp.id}
+                          key={cat.id}
                           type="button"
-                          onClick={() => handleJumpToCheckpoint(cp)}
+                          onClick={() => handleInspectCat(cat)}
                           className={cn(
-                            "flex w-full flex-col gap-2 rounded-xl border p-3 text-left transition cursor-pointer",
-                            isSelected
-                              ? "border-primary bg-accent/60 shadow-xs"
-                              : "border-border bg-card hover:border-primary/40 hover:bg-card/80"
+                            "group flex flex-col items-center rounded-2xl border p-2.5 text-center transition cursor-pointer",
+                            isDiscovered
+                              ? "border-emerald-200 bg-gradient-to-b from-white to-[#f0fdf9] hover:border-primary hover:shadow-md"
+                              : "border-border/80 bg-secondary/40 hover:border-primary/40 hover:bg-white"
                           )}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <p className="truncate text-xs font-extrabold text-foreground">
-                                {cp.name}
-                              </p>
-                              <p className="text-[11px] font-medium text-muted-foreground">
-                                {cp.zone} · Fed {formatTimeAgo(cp.last_fed_at)}
-                              </p>
-                            </div>
-                            <span
-                              title={`Bowl status: ${cp.food_status}`}
+                          <div className="relative mb-1.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border/60 bg-[#faf7f2]">
+                            <img
+                              src={cat.pixel_avatar_url}
+                              alt={isDiscovered ? cat.name : "Undiscovered cat"}
                               className={cn(
-                                "mt-1 size-2.5 shrink-0 rounded-full",
-                                cp.food_status === "stocked"
-                                  ? "bg-emerald-500"
-                                  : cp.food_status === "low"
-                                    ? "bg-amber-500"
-                                    : "bg-red-500"
+                                "pixelated h-12 w-12 object-contain transition",
+                                !isDiscovered && "cat-silhouette"
                               )}
                             />
+                            {cat.status === "missing" && (
+                              <span className="absolute -right-1 -top-1 rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[8px] font-black text-white">
+                                !
+                              </span>
+                            )}
                           </div>
-
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center -space-x-1.5">
-                              {cpCats.slice(0, 4).map((c) => (
-                                <img
-                                  key={c.id}
-                                  src={c.pixel_avatar_url}
-                                  alt={c.name}
-                                  title={c.name}
-                                  className="pixelated h-7 w-7 rounded-lg border-2 border-card bg-[#faf7f2]"
-                                />
-                              ))}
-                              {cpCats.length === 0 && (
-                                <span className="text-[11px] italic text-muted-foreground">
-                                  No cats logged yet
+                          <p className="w-full truncate text-xs font-extrabold text-foreground">
+                            {isDiscovered ? cat.name : "???"}
+                          </p>
+                          <p className="w-full truncate text-[10px] font-semibold text-primary">
+                            {cp?.name
+                              .replace(" & Feeding Spot", "")
+                              .replace(" Courtyard", "") ?? "IIUM"}
+                          </p>
+                          <div className="mt-1 flex items-center justify-center gap-1.5 text-[9.5px] font-bold text-muted-foreground">
+                            {isDiscovered ? (
+                              <>
+                                <span className="inline-flex items-center gap-0.5 text-[#c86d44]">
+                                  <Heart className="size-2.5 fill-current" />
+                                  {cat.friendliness}
                                 </span>
-                              )}
-                            </div>
-                            <Badge variant="secondary" className="text-[10px]">
-                              {cpCats.length}{" "}
-                              {cpCats.length === 1 ? "cat" : "cats"}
-                            </Badge>
+                                {cat.neutered_status === "ear_tipped" && (
+                                  <Scissors className="size-2.5 text-primary" />
+                                )}
+                              </>
+                            ) : (
+                              <span className="text-[9px] italic">
+                                Tap to spot!
+                              </span>
+                            )}
                           </div>
                         </button>
                       );
-                    })
-                  )}
-                </div>
-              </ScrollArea>
-            </TabsContent>
+                    })}
+                  </div>
+                </ScrollArea>
+              </TabsContent>
 
-            {/* TAB 2: Campus Cat Directory */}
-            <TabsContent
-              value="cats"
-              className="mt-0 flex min-h-0 flex-1 flex-col"
-            >
-              <div className="flex flex-wrap gap-1 border-b border-border px-3 py-2.5">
-                {[
-                  ["all", "All Cats"],
-                  ["campus_resident", "Residents"],
-                  ["for_adoption", "Adoption"],
-                  ["missing", "Missing"],
-                ].map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    onClick={() => setCatStatusFilter(val)}
-                    className={cn(
-                      "rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
-                      catStatusFilter === val
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-secondary text-muted-foreground hover:text-foreground"
+              {/* TAB 2: CHECKPOINTS */}
+              <TabsContent
+                value="spots"
+                className="mt-0 flex min-h-0 flex-1 flex-col"
+              >
+                <ScrollArea className="flex-1">
+                  <div className="space-y-2 p-3">
+                    {isLoading ? (
+                      <p className="py-8 text-center text-xs text-muted-foreground">
+                        Loading IIUM checkpoints...
+                      </p>
+                    ) : filteredCheckpoints.length === 0 ? (
+                      <p className="py-8 text-center text-xs text-muted-foreground">
+                        No checkpoints match your filter.
+                      </p>
+                    ) : (
+                      filteredCheckpoints.map((cp) => {
+                        const cpCats = catsByCheckpoint.get(cp.id) ?? [];
+                        const isSelected = cp.id === selectedCheckpointId;
+                        return (
+                          <button
+                            key={cp.id}
+                            type="button"
+                            onClick={() => handleJumpToCheckpoint(cp)}
+                            className={cn(
+                              "flex w-full flex-col gap-2 rounded-2xl border p-3 text-left transition cursor-pointer",
+                              isSelected
+                                ? "border-primary bg-accent/60 shadow-xs"
+                                : "border-border/80 bg-white hover:border-primary/40"
+                            )}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="truncate text-xs font-extrabold text-foreground">
+                                  {cp.name}
+                                </p>
+                                <p className="text-[11px] font-medium text-muted-foreground">
+                                  {cp.zone} · Fed {formatTimeAgo(cp.last_fed_at)}
+                                </p>
+                              </div>
+                              <span
+                                className={cn(
+                                  "mt-1 size-2.5 shrink-0 rounded-full",
+                                  cp.food_status === "stocked"
+                                    ? "bg-emerald-500"
+                                    : cp.food_status === "low"
+                                      ? "bg-amber-500"
+                                      : "bg-red-500"
+                                )}
+                              />
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center -space-x-1.5">
+                                {cpCats.slice(0, 4).map((c) => (
+                                  <img
+                                    key={c.id}
+                                    src={c.pixel_avatar_url}
+                                    alt={c.name}
+                                    className="pixelated h-7 w-7 rounded-lg border-2 border-white bg-[#faf7f2]"
+                                  />
+                                ))}
+                                {cpCats.length === 0 && (
+                                  <span className="text-[11px] italic text-muted-foreground">
+                                    No cats logged yet
+                                  </span>
+                                )}
+                              </div>
+                              <Badge variant="secondary" className="text-[10px]">
+                                {cpCats.length}{" "}
+                                {cpCats.length === 1 ? "cat" : "cats"}
+                              </Badge>
+                            </div>
+                          </button>
+                        );
+                      })
                     )}
-                  >
-                    {lbl}
-                  </button>
-                ))}
-              </div>
+                  </div>
+                </ScrollArea>
+              </TabsContent>
 
-              <ScrollArea className="flex-1">
-                <div className="space-y-2 p-3">
-                  {filteredCats.map((cat) => {
-                    const cp = checkpointMap.get(cat.checkpoint_id);
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedCat(cat);
-                          if (cp) handleJumpToCheckpoint(cp);
-                        }}
-                        className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-left transition hover:border-primary/50 hover:shadow-xs cursor-pointer"
-                      >
-                        <img
-                          src={cat.pixel_avatar_url}
-                          alt={cat.name}
-                          className="pixelated h-13 w-13 shrink-0 rounded-xl border border-border bg-[#faf7f2]"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <p className="truncate text-xs font-extrabold text-foreground">
-                              {cat.name}
-                            </p>
-                            {cat.status === "missing" && (
-                              <Badge
-                                variant="crimson"
-                                className="px-1.5 py-0 text-[10px]"
-                              >
-                                Missing
-                              </Badge>
-                            )}
-                            {cat.status === "for_adoption" && (
-                              <Badge
-                                variant="terracotta"
-                                className="px-1.5 py-0 text-[10px]"
-                              >
-                                Adopt
-                              </Badge>
-                            )}
-                          </div>
-                          <p className="truncate text-[11px] text-muted-foreground">
-                            {cat.coat_color}
-                          </p>
-                          <div className="mt-1 flex items-center gap-2 text-[10px] font-semibold text-muted-foreground">
-                            <span className="truncate text-primary">
-                              {cp?.name ?? "IIUM Gombak"}
-                            </span>
-                            <span className="ml-auto inline-flex items-center gap-0.5 text-[#c86d44]">
-                              <Heart className="size-2.5 fill-current" />
-                              {cat.friendliness}
-                            </span>
-                            {cat.neutered_status === "ear_tipped" && (
-                              <Scissors className="size-2.5 text-primary" />
-                            )}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </ScrollArea>
-            </TabsContent>
+              {/* TAB 3: RADAR & NOTICES */}
+              <TabsContent
+                value="notices"
+                className="mt-0 flex min-h-0 flex-1 flex-col"
+              >
+                <AnnouncementsPanel
+                  announcements={announcements}
+                  checkpoints={checkpoints}
+                  cats={cats}
+                  onCreateAnnouncement={() =>
+                    handleOpenNewAnnouncement("missing", null, null)
+                  }
+                  onJumpToCheckpoint={handleJumpToCheckpoint}
+                  onSelectCat={(cat) => handleInspectCat(cat)}
+                  onToggleResolved={handleToggleAnnouncementResolved}
+                />
+              </TabsContent>
+            </Tabs>
+          </aside>
+        )}
 
-            {/* TAB 3: Announcements Board */}
-            <TabsContent
-              value="notices"
-              className="mt-0 flex min-h-0 flex-1 flex-col"
-            >
-              <AnnouncementsPanel
-                announcements={announcements}
-                checkpoints={checkpoints}
-                cats={cats}
-                onCreateAnnouncement={() =>
-                  handleOpenNewAnnouncement("missing", null, null)
-                }
-                onJumpToCheckpoint={handleJumpToCheckpoint}
-                onSelectCat={(cat) => setSelectedCat(cat)}
-                onToggleResolved={handleToggleAnnouncementResolved}
-              />
-            </TabsContent>
-          </Tabs>
-        </aside>
+        {/* BOTTOM-RIGHT NEARBY CATS MINI-BAR (Pokémon GO Nearby Tray) */}
+        {!selectedCheckpoint && nearbyCats.length > 0 && (
+          <div className="absolute bottom-24 right-14 z-10 hidden items-center gap-1.5 rounded-full border border-white/85 bg-white/92 px-3 py-1.5 shadow-lg backdrop-blur-md md:flex">
+            <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+              Nearby
+            </span>
+            {nearbyCats.map((cat) => {
+              const isDiscovered = discoveredCatIds.has(cat.id);
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  title={isDiscovered ? cat.name : "Tap to spot nearby cat!"}
+                  onClick={() => handleInspectCat(cat)}
+                  className="flex size-8 items-center justify-center rounded-full border border-border bg-[#faf7f2] transition hover:scale-110 hover:border-primary cursor-pointer"
+                >
+                  <img
+                    src={cat.pixel_avatar_url}
+                    alt={isDiscovered ? cat.name : "Nearby cat"}
+                    className={cn(
+                      "pixelated h-6 w-6 object-contain",
+                      !isDiscovered && "cat-silhouette"
+                    )}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-        {/* Interactive OpenFreeMap + MapLibre Canvas */}
-        <main className="relative min-w-0 flex-1">
-          <IiumCatMap
-            checkpoints={checkpoints}
-            cats={cats}
-            announcements={announcements}
-            selectedCheckpointId={selectedCheckpointId}
-            onSelectCheckpoint={handleSelectCheckpoint}
-            isPlacingCheckpoint={isAdmin && isPlacingCheckpoint}
-            onCancelPlacing={() => setIsPlacingCheckpoint(false)}
-            onMapClickForNewCheckpoint={(coords) => {
-              if (!isAdmin) return;
-              setPendingCoords(coords);
-              setAddCheckpointOpen(true);
-            }}
-            flyToTarget={flyToTarget}
-          />
-
-          {/* Floating Urgent Missing Cat Alert Ribbon (subtle, clickable) */}
-          {!isPlacingCheckpoint &&
-            activeMissingAnnouncements.length > 0 &&
-            !selectedCheckpoint && (
+        {/* BOTTOM-CENTER POKÉMON GO ACTION DOCK */}
+        <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2.5">
+          {/* Quick Spot Action Popover */}
+          {spotMenuOpen && (
+            <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/85 bg-[#182320]/95 p-2 text-white shadow-2xl backdrop-blur-md">
               <button
                 type="button"
-                onClick={() => {
-                  const topMissing = activeMissingAnnouncements[0];
-                  const cp = topMissing.checkpoint_id
-                    ? checkpointMap.get(topMissing.checkpoint_id)
-                    : null;
-                  if (cp) handleJumpToCheckpoint(cp);
-                  setActiveTab("notices");
-                  setSidebarOpen(true);
-                }}
-                className="absolute left-4 top-4 z-10 flex max-w-md items-center gap-2.5 rounded-2xl border border-[#f3c3c1] bg-card/95 px-3.5 py-2 text-left shadow-lg backdrop-blur-md transition hover:scale-[1.01] cursor-pointer"
+                onClick={() => handleOpenAddCat(null)}
+                className="flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#10b981] to-[#0f766e] px-3 py-2 text-xs font-extrabold text-white transition hover:brightness-110 cursor-pointer"
               >
-                {activeMissingAnnouncements[0].pixel_avatar_url && (
-                  <img
-                    src={activeMissingAnnouncements[0].pixel_avatar_url}
-                    alt="Missing cat avatar"
-                    className="pixelated h-9 w-9 shrink-0 rounded-lg border border-[#f3c3c1]"
-                  />
-                )}
-                <div className="min-w-0">
-                  <span className="flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#b42923]">
-                    <AlertTriangle className="size-3" />
-                    Missing Cat Alert
-                  </span>
-                  <p className="truncate text-xs font-bold text-foreground">
-                    {activeMissingAnnouncements[0].title}
-                  </p>
-                </div>
+                <Camera className="size-3.5" />
+                Upload Cat
               </button>
-            )}
-
-          {/* Selected Checkpoint Detail Drawer */}
-          <CheckpointDrawer
-            checkpoint={selectedCheckpoint}
-            cats={selectedCheckpointCats}
-            announcements={selectedCheckpointAnnouncements}
-            isAdmin={isAdmin}
-            onClose={() => setSelectedCheckpointId(null)}
-            onSelectCat={(cat) => setSelectedCat(cat)}
-            onAddCatHere={(cpId) => handleOpenAddCat(cpId)}
-            onAddAnnouncementHere={(cpId) =>
-              handleOpenNewAnnouncement("care_alert", null, cpId)
-            }
-            onLogFeeding={handleLogFeeding}
-            onDeleteCheckpoint={handleDeleteCheckpoint}
-          />
-
-          {/* Toast Notification */}
-          {toastMessage && (
-            <div className="pointer-events-none absolute bottom-6 left-1/2 z-30 -translate-x-1/2 rounded-full border border-primary/30 bg-[#182320] px-4 py-2 text-xs font-bold text-[#f6fffd] shadow-xl">
-              {toastMessage}
+              <button
+                type="button"
+                onClick={() => handleOpenNewAnnouncement("missing", null, null)}
+                className="flex items-center gap-1.5 rounded-xl bg-[#ea580c] px-3 py-2 text-xs font-extrabold text-white transition hover:brightness-110 cursor-pointer"
+              >
+                <Megaphone className="size-3.5" />
+                Alert / Notice
+              </button>
+              <button
+                type="button"
+                onClick={() => openExplorerTab("spots")}
+                className="flex items-center gap-1.5 rounded-xl bg-white/15 px-3 py-2 text-xs font-extrabold text-white transition hover:bg-white/25 cursor-pointer"
+              >
+                <MapPin className="size-3.5" />
+                Spots
+              </button>
             </div>
           )}
-        </main>
-      </div>
+
+          {/* 3-Button Game Dock */}
+          <div className="pointer-events-auto flex items-end gap-4">
+            {/* Left Orb: Meowdex */}
+            <button
+              type="button"
+              onClick={() => openExplorerTab("cats")}
+              className={cn(
+                "relative flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 shadow-xl backdrop-blur-md transition hover:scale-105 cursor-pointer",
+                explorerOpen && activeTab === "cats"
+                  ? "border-[#14b8a6] bg-[#0f766e] text-white"
+                  : "border-white/90 bg-white/94 text-[#182320]"
+              )}
+            >
+              <BookOpen className="size-4.5" />
+              <span className="mt-0.5 text-[8.5px] font-black tracking-tight">
+                Meowdex
+              </span>
+              <span className="absolute -right-1.5 -top-1 rounded-full bg-[#0f766e] px-1.5 py-0.5 text-[9px] font-black text-white shadow-sm">
+                {discoveredCount}/{cats.length}
+              </span>
+            </button>
+
+            {/* Center Primary Paw FAB */}
+            <button
+              type="button"
+              onClick={() => setSpotMenuOpen((v) => !v)}
+              aria-label="Spot or upload cat"
+              className="flex h-16 w-16 flex-col items-center justify-center rounded-full border-[3px] border-white bg-gradient-to-b from-[#2dd4bf] to-[#0f766e] text-white shadow-[0_12px_28px_rgba(15,118,110,0.48)] transition hover:scale-105 active:scale-95 cursor-pointer"
+            >
+              {spotMenuOpen ? (
+                <X className="size-6" />
+              ) : (
+                <>
+                  <PawPrint className="size-6 fill-white/20" />
+                  <span className="font-[family-name:var(--font-pixel)] text-[8px] font-bold tracking-wider">
+                    SPOT
+                  </span>
+                </>
+              )}
+            </button>
+
+            {/* Right Orb: Campus Radar / Notices */}
+            <button
+              type="button"
+              onClick={() => openExplorerTab("notices")}
+              className={cn(
+                "relative flex h-13 w-13 flex-col items-center justify-center rounded-full border-2 shadow-xl backdrop-blur-md transition hover:scale-105 cursor-pointer",
+                explorerOpen && activeTab === "notices"
+                  ? "border-[#14b8a6] bg-[#0f766e] text-white"
+                  : "border-white/90 bg-white/94 text-[#182320]"
+              )}
+            >
+              <Radio className="size-4.5" />
+              <span className="mt-0.5 text-[8.5px] font-black tracking-tight">
+                Radar
+              </span>
+              {activeAnnouncementCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ef4444] px-1 text-[9px] font-black text-white shadow-sm">
+                  {activeAnnouncementCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Selected Checkpoint Detail Drawer */}
+        <CheckpointDrawer
+          checkpoint={selectedCheckpoint}
+          cats={selectedCheckpointCats}
+          announcements={selectedCheckpointAnnouncements}
+          isAdmin={isAdmin}
+          onClose={() => setSelectedCheckpointId(null)}
+          onSelectCat={(cat) => handleInspectCat(cat)}
+          onAddCatHere={(cpId) => handleOpenAddCat(cpId)}
+          onAddAnnouncementHere={(cpId) =>
+            handleOpenNewAnnouncement("care_alert", null, cpId)
+          }
+          onLogFeeding={handleLogFeeding}
+          onDeleteCheckpoint={handleDeleteCheckpoint}
+        />
+
+        {/* Toast Notification */}
+        {toastMessage && (
+          <div className="pointer-events-none absolute bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full border border-emerald-400/40 bg-[#182320]/95 px-4 py-2 text-xs font-extrabold text-[#f6fffd] shadow-2xl backdrop-blur-md">
+            {toastMessage}
+          </div>
+        )}
+      </main>
 
       {/* Dialogs */}
       <AddCatDialog

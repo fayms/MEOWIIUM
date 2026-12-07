@@ -116,3 +116,60 @@ body {
 .animate-pulse-ring {
   animation: pulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
 }
+
+@keyframes floatBob {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-float-bob {
+  animation: floatBob 2.4s ease-in-out infinite;
+}
+
+@keyframes beaconRipple {
+  0% {
+    transform: rotateX(62deg) scale(0.75);
+    opacity: 0.85;
+  }
+  80% {
+    transform: rotateX(62deg) scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: rotateX(62deg) scale(1.85);
+    opacity: 0;
+  }
+}
+
+.animate-beacon-ripple {
+  animation: beaconRipple 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes missingRadar {
+  0% {
+    transform: rotateX(62deg) scale(0.8);
+    opacity: 0.95;
+  }
+  100% {
+    transform: rotateX(62deg) scale(2.6);
+    opacity: 0;
+  }
+}
+
+.animate-missing-radar {
+  animation: missingRadar 1.7s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.cat-silhouette {
+  filter: brightness(0.14) contrast(1.25) saturate(0);
+  opacity: 0.82;
+}
+
+.beacon-ring-3d {
+  transform: rotateX(62deg);
+}
