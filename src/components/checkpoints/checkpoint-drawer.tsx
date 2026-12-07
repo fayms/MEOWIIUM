@@ -1,0 +1,403 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Clock,
+  ExternalLink,
+  Heart,
+  MapPin,
+  Megaphone,
+  Scissors,
+  Trash2,
+  Utensils,
+  X,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import type { Announcement, Cat, Checkpoint, FoodStatus } from "@/types/database";
+import { cn, formatTimeAgo } from "@/lib/utils";
+
+const CATEGORY_LABELS: Record<
+  Checkpoint["category"],
+  { label: string; badge: "teal" | "terracotta" | "amber" | "indigo" }
+> = {
+  feeding_spot: { label: "Feeding Spot", badge: "teal" },
+  shelter: { label: "Rain Shelter", badge: "terracotta" },
+  nap_spot: { label: "Nap Spot", badge: "amber" },
+  care_point: { label: "Care Point", badge: "indigo" },
+};
+
+const FOOD_STATUS_META: Record<
+  FoodStatus,
+  { label: string; badge: "emerald" | "amber" | "crimson" }
+> = {
+  stocked: { label: "Bowls Stocked", badge: "emerald" },
+  low: { label: "Running Low", badge: "amber" },
+  needs_refill: { label: "Needs Refill", badge: "crimson" },
+};
+
+interface CheckpointDrawerProps {
+  checkpoint: Checkpoint | null;
+  cats: Cat[];
+  announcements: Announcement[];
+  isAdmin?: boolean;
+  onClose: () => void;
+  onSelectCat: (cat: Cat) => void;
+  onAddCatHere: (checkpointId: string) => void;
+  onAddAnnouncementHere: (checkpointId: string) => void;
+  onLogFeeding: (
+    checkpointId: string,
+    fedBy: string,
+    status: FoodStatus
+  ) => Promise<void>;
+  onDeleteCheckpoint?: (checkpoint: Checkpoint) => Promise<void>;
+}
+
+export function CheckpointDrawer({
+  checkpoint,
+  cats,
+  announcements,
+  isAdmin = false,
+  onClose,
+  onSelectCat,
+  onAddCatHere,
+  onAddAnnouncementHere,
+  onLogFeeding,
+  onDeleteCheckpoint,
+}: CheckpointDrawerProps) {
+  const [feederName, setFeederName] = useState("");
+  const [isUpdatingFeed, setIsUpdatingFeed] = useState(false);
+  const [justUpdated, setJustUpdated] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    setConfirmingDelete(false);
+  }, [checkpoint?.id]);
+
+  if (!checkpoint) return null;
+
+  const catMeta = CATEGORY_LABELS[checkpoint.category];
+  const foodMeta = FOOD_STATUS_META[checkpoint.food_status];
+  const activeAnns = announcements.filter((a) => a.status === "active");
+
+  const handleQuickFeed = async (status: FoodStatus) => {
+    setIsUpdatingFeed(true);
+    try {
+      await onLogFeeding(checkpoint.id, feederName, status);
+      setJustUpdated(true);
+      setTimeout(() => setJustUpdated(false), 2000);
+    } finally {
+      setIsUpdatingFeed(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!onDeleteCheckpoint) return;
+    setIsDeleting(true);
+    try {
+      await onDeleteCheckpoint(checkpoint);
+      setConfirmingDelete(false);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  return (
+    <aside className="absolute right-3 top-3 bottom-3 z-20 flex w-[calc(100%-1.5rem)] max-w-[390px] flex-col overflow-hidden rounded-2xl border border-border bg-background/96 shadow-2xl backdrop-blur-md">
+      {/* Header */}
+      <div className="relative border-b border-border bg-card p-4">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close checkpoint panel"
+          className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground cursor-pointer"
+        >
+          <X className="size-4" />
+        </button>
+
+        <div className="flex flex-wrap items-center gap-1.5 pr-8">
+          <Badge variant={catMeta.badge}>{catMeta.label}</Badge>
+          <Badge variant={foodMeta.badge}>{foodMeta.label}</Badge>
+          <span className="text-[11px] font-semibold text-muted-foreground">
+            {checkpoint.zone}
+          </span>
+        </div>
+
+        <h2 className="mt-2 pr-6 text-lg font-extrabold leading-snug text-foreground">
+          {checkpoint.name}
+        </h2>
+        <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+          {checkpoint.description}
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] font-semibold text-foreground/80">
+          <span className="inline-flex items-center gap-1">
+            <Clock className="size-3.5 text-primary" />
+            {checkpoint.feeding_schedule}
+          </span>
+          <span className="inline-flex items-center gap-1 text-muted-foreground">
+            <MapPin className="size-3 text-[#c86d44]" />
+            {checkpoint.lat.toFixed(4)}, {checkpoint.lng.toFixed(4)}
+          </span>
+          <a
+            href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${checkpoint.lat},${checkpoint.lng}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary/70 px-2 py-0.5 text-[11px] font-bold text-primary transition hover:bg-primary hover:text-primary-foreground"
+          >
+            <ExternalLink className="size-3" />
+            Street View
+          </a>
+        </div>
+      </div>
+
+      {/* Scrollable Body */}
+      <ScrollArea className="flex-1">
+        <div className="space-y-4 p-4">
+          {/* Quick Bowl & Feeding Log Box */}
+          <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-foreground">
+                <Utensils className="size-3.5 text-primary" />
+                Feeding Station Check-In
+              </span>
+              <span className="text-[11px] text-muted-foreground">
+                Fed {formatTimeAgo(checkpoint.last_fed_at)} ·{" "}
+                {checkpoint.last_fed_by}
+              </span>
+            </div>
+
+            <div className="flex gap-2">
+              <Input
+                value={feederName}
+                onChange={(e) => setFeederName(e.target.value)}
+                placeholder="Your name (optional, e.g. Bro Amir)"
+                className="h-8 text-xs"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                disabled={isUpdatingFeed}
+                onClick={() => handleQuickFeed("stocked")}
+                className="flex-1 h-8 text-xs"
+              >
+                <CheckCircle2 className="size-3.5" />
+                {justUpdated ? "Updated!" : "Mark Fed & Stocked"}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={isUpdatingFeed}
+                onClick={() => handleQuickFeed("needs_refill")}
+                className="h-8 text-xs border-[#efd8a8] text-[#94620a] hover:bg-[#fef7e6]"
+              >
+                <AlertTriangle className="size-3.5" />
+                Needs Refill
+              </Button>
+            </div>
+          </div>
+
+          {/* Active Alerts at this checkpoint */}
+          {activeAnns.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                Active Checkpoint Notices ({activeAnns.length})
+              </h3>
+              {activeAnns.map((ann) => (
+                <div
+                  key={ann.id}
+                  className={cn(
+                    "rounded-xl border p-3 text-xs",
+                    ann.type === "missing"
+                      ? "border-[#f3c3c1] bg-[#fdeceb]/70"
+                      : ann.type === "adoption"
+                        ? "border-[#ecc9b7] bg-[#fdf0e8]/80"
+                        : "border-border bg-card"
+                  )}
+                >
+                  <p className="font-bold text-foreground">{ann.title}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
+                    {ann.description}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Cats at this Checkpoint */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
+                Resident & Spotted Cats ({cats.length})
+              </h3>
+              <Button
+                type="button"
+                size="sm"
+                variant="terracotta"
+                onClick={() => onAddCatHere(checkpoint.id)}
+                className="h-7 px-2.5 text-[11px]"
+              >
+                <Camera className="size-3" />
+                Add Cat Photo
+              </Button>
+            </div>
+
+            {cats.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border bg-card/70 p-6 text-center">
+                <p className="text-sm font-bold text-foreground">
+                  No cats logged at this spot yet
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Snap a photo of a cat here to generate its pixel avatar and
+                  start its IIUM profile.
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => onAddCatHere(checkpoint.id)}
+                >
+                  <Camera className="size-3.5" />
+                  Upload First Cat Here
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {cats.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => onSelectCat(cat)}
+                    className="group flex w-full items-center gap-3 rounded-xl border border-border bg-card p-2.5 text-left transition hover:border-primary/50 hover:shadow-sm cursor-pointer"
+                  >
+                    <img
+                      src={cat.pixel_avatar_url}
+                      alt={cat.name}
+                      className="pixelated h-14 w-14 shrink-0 rounded-xl border border-border bg-[#faf7f2] object-cover transition group-hover:scale-105"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <p className="truncate text-sm font-extrabold text-foreground">
+                          {cat.name}
+                        </p>
+                        {cat.status === "missing" && (
+                          <Badge variant="crimson" className="text-[10px] px-1.5 py-0">
+                            Missing
+                          </Badge>
+                        )}
+                        {cat.status === "for_adoption" && (
+                          <Badge variant="terracotta" className="text-[10px] px-1.5 py-0">
+                            Adopt
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="truncate text-[11px] font-medium text-muted-foreground">
+                        {cat.coat_color}
+                      </p>
+                      <div className="mt-1.5 flex items-center gap-2 text-[10px] font-semibold text-muted-foreground">
+                        <span className="inline-flex items-center gap-0.5 text-[#c86d44]">
+                          <Heart className="size-3 fill-current" />
+                          {cat.friendliness}/5
+                        </span>
+                        {cat.neutered_status === "ear_tipped" && (
+                          <span className="inline-flex items-center gap-0.5 text-primary">
+                            <Scissors className="size-3" />
+                            TNR
+                          </span>
+                        )}
+                        <span className="ml-auto">
+                          Seen {formatTimeAgo(cat.last_seen_at)}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </ScrollArea>
+
+      {/* Footer Quick Actions */}
+      <Separator />
+      <div className="space-y-2 bg-card p-3">
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            onClick={() => onAddCatHere(checkpoint.id)}
+            className="flex-1"
+          >
+            <Camera className="size-3.5" />
+            Upload Cat & Pixelate
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => onAddAnnouncementHere(checkpoint.id)}
+          >
+            <Megaphone className="size-3.5 text-[#c86d44]" />
+            Announce
+          </Button>
+        </div>
+
+        {isAdmin && onDeleteCheckpoint && (
+          confirmingDelete ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#f3c3c1] bg-[#fdeceb] px-2.5 py-2 text-[11px]">
+              <span className="font-semibold text-[#b42923]">
+                Delete spot{cats.length > 0 ? ` & ${cats.length} linked cat${cats.length === 1 ? "" : "s"}` : ""}?
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isDeleting}
+                  onClick={() => setConfirmingDelete(false)}
+                  className="h-6 px-2 text-[11px]"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={isDeleting}
+                  onClick={handleConfirmDelete}
+                  className="h-6 px-2 text-[11px]"
+                >
+                  {isDeleting ? "Deleting..." : "Confirm"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmingDelete(true)}
+              className="w-full h-7 border-[#f3c3c1] text-[11px] text-[#b42923] hover:bg-[#fdeceb] hover:text-[#b42923]"
+            >
+              <Trash2 className="size-3" />
+              Delete Checkpoint (Admin)
+            </Button>
+          )
+        )}
+      </div>
+    </aside>
+  );
+}
