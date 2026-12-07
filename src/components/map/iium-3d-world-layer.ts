@@ -1,6 +1,7 @@
 import maplibregl from "maplibre-gl";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { IIUM_CENTER } from "@/lib/seed-data";
 import {
   OSM_LAKES,
@@ -181,10 +182,18 @@ interface MovingWalker {
   bobPhase: number;
 }
 
-interface SwayingTree {
-  group: THREE.Group;
-  phase: number;
-  amp: number;
+type TreeArchetype = "canopy" | "park" | "palm";
+
+interface TreeInstanceRecord {
+  lng: number;
+  lat: number;
+  rotY: number;
+  scaleX: number;
+  scaleY: number;
+  shadowRadius: number;
+  kind: TreeArchetype;
+  batchIndex: number;
+  shadowIndex: number;
 }
 
 export interface Iium3DWorldController {
@@ -267,6 +276,32 @@ export function createIium3DWorldLayer(
     for (const lMesh of lakeMeshes) {
       lMesh.mesh.position.y = getTerrainElev(lMesh.lng, lMesh.lat) + 1.05;
     }
+    // Snap all TopoExport-style instanced trees & contact shadows to live terrain
+    if (treeRecords.length > 0) {
+      for (const rec of treeRecords) {
+        const pos = toLocal(rec.lng, rec.lat, 0);
+        _dummy.position.set(pos.x, pos.y, pos.z);
+        _dummy.rotation.set(0, rec.rotY, 0);
+        _dummy.scale.set(rec.scaleX, rec.scaleY, rec.scaleX);
+        _dummy.updateMatrix();
+        const batch = treeBatches[rec.kind];
+        batch.trunk?.setMatrixAt(rec.batchIndex, _dummy.matrix);
+        batch.canopy?.setMatrixAt(rec.batchIndex, _dummy.matrix);
+
+        if (treeShadowMesh) {
+          _dummy.position.set(pos.x, pos.y + 0.14, pos.z);
+          _dummy.rotation.set(0, 0, 0);
+          _dummy.scale.set(rec.shadowRadius, 1, rec.shadowRadius);
+          _dummy.updateMatrix();
+          treeShadowMesh.setMatrixAt(rec.shadowIndex, _dummy.matrix);
+        }
+      }
+      for (const k of ["canopy", "park", "palm"] as TreeArchetype[]) {
+        if (treeBatches[k].trunk) treeBatches[k].trunk!.instanceMatrix.needsUpdate = true;
+        if (treeBatches[k].canopy) treeBatches[k].canopy!.instanceMatrix.needsUpdate = true;
+      }
+      if (treeShadowMesh) treeShadowMesh.instanceMatrix.needsUpdate = true;
+    }
     mapInstance?.triggerRepaint();
   };
 
@@ -304,7 +339,18 @@ export function createIium3DWorldLayer(
 
   const vehicles: MovingVehicle[] = [];
   const walkers: MovingWalker[] = [];
-  const trees: SwayingTree[] = [];
+  const treeUniforms = { uTime: { value: 0 } };
+  const treeRecords: TreeInstanceRecord[] = [];
+  const treeBatches: Record<
+    TreeArchetype,
+    { trunk: THREE.InstancedMesh | null; canopy: THREE.InstancedMesh | null }
+  > = {
+    canopy: { trunk: null, canopy: null },
+    park: { trunk: null, canopy: null },
+    palm: { trunk: null, canopy: null },
+  };
+  let treeShadowMesh: THREE.InstancedMesh | null = null;
+  const _dummy = new THREE.Object3D();
   const riverMeshes: Array<{
     mesh: THREE.Mesh;
     sampleLngLats: Array<[number, number]>;
@@ -725,55 +771,446 @@ export function createIium3DWorldLayer(
     });
   };
 
-  // Swaying 3D trees strictly inside real OSM park/garden/forest polygons
-  const buildSwayingTrees = () => {
-    const trunkMat = new THREE.MeshStandardMaterial({
-      color: 0x7c5c44,
-      roughness: 0.9,
-    });
-    const leafColors = [0x2d5a42, 0x3b6e52, 0x4b7e5f, 0x284e3a];
-    const leafMats = leafColors.map(
-      (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.82 })
+  // TopoExport-inspired architectural 3D trees (instanced multi-lobe faceted canopies + Royal Palms + GPU wind/AO shader)
+  const buildArchitecturalTrees = () => {
+    // Helper: create an organically faceted low-poly foliage lobe (architectural maquette look)
+    const makeOrganicLobe = (
+      radius: number,
+      detail: number,
+      sx: number,
+      sy: number,
+      sz: number,
+      ox: number,
+      oy: number,
+      oz: number,
+      jitterSeed: number
+    ): THREE.BufferGeometry => {
+      const raw = new THREE.IcosahedronGeometry(radius, detail);
+      const g = raw.index ? raw.toNonIndexed() : raw;
+      const pos = g.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        const vx = pos.getX(i);
+        const vy = pos.getY(i);
+        const vz = pos.getZ(i);
+        // Subtle deterministic organic irregularity so silhouettes feel natural, never spherical
+        const h =
+          Math.sin(vx * 1.9 + jitterSeed) *
+          Math.cos(vy * 2.1 + jitterSeed * 0.7) *
+          Math.sin(vz * 1.7 - jitterSeed * 0.4);
+        const factor = 1 + h * 0.14;
+        pos.setXYZ(
+          i,
+          vx * sx * factor + ox,
+          vy * sy * factor + oy,
+          vz * sz * factor + oz
+        );
+      }
+      g.computeVertexNormals();
+      return g;
+    };
+
+    const prepGeo = (geo: THREE.BufferGeometry): THREE.BufferGeometry => {
+      const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+      // Strip UVs if inconsistent before merging
+      if (nonIdx.getAttribute("uv")) nonIdx.deleteAttribute("uv");
+      return nonIdx;
+    };
+
+    // --- Archetype 1: Broad Tropical Rain Tree / Angsana ("canopy") ---
+    const canopyTrunkParts: THREE.BufferGeometry[] = [];
+    const mainT = new THREE.CylinderGeometry(0.32, 0.56, 3.6, 6);
+    mainT.translate(0, 1.8, 0);
+    canopyTrunkParts.push(prepGeo(mainT));
+    const br1 = new THREE.CylinderGeometry(0.16, 0.26, 2.2, 5);
+    br1.rotateZ(0.46);
+    br1.translate(-0.75, 3.7, 0.2);
+    canopyTrunkParts.push(prepGeo(br1));
+    const br2 = new THREE.CylinderGeometry(0.15, 0.24, 2.0, 5);
+    br2.rotateZ(-0.42);
+    br2.rotateY(0.9);
+    br2.translate(0.7, 3.6, -0.35);
+    canopyTrunkParts.push(prepGeo(br2));
+    const canopyTrunkGeo = mergeGeometries(canopyTrunkParts, false)!;
+
+    const canopyFoliageGeo = mergeGeometries(
+      [
+        makeOrganicLobe(3.15, 1, 1.22, 0.76, 1.18, 0.0, 5.7, 0.0, 1.1),
+        makeOrganicLobe(2.35, 1, 1.12, 0.74, 1.05, -2.0, 4.9, 0.75, 2.3),
+        makeOrganicLobe(2.25, 1, 1.08, 0.72, 1.12, 1.95, 5.05, -0.65, 3.7),
+        makeOrganicLobe(2.05, 1, 1.05, 0.75, 1.05, 0.35, 4.85, 1.85, 5.1),
+        makeOrganicLobe(1.95, 1, 1.08, 0.74, 1.02, -0.55, 5.0, -1.75, 6.4),
+      ].map(prepGeo),
+      false
+    )!;
+
+    // --- Archetype 2: TopoExport Sculptural Cluster Tree ("park") ---
+    const parkTrunkGeo = prepGeo(
+      new THREE.CylinderGeometry(0.24, 0.42, 3.2, 6).translate(0, 1.6, 0)
     );
+    const parkFoliageGeo = mergeGeometries(
+      [
+        makeOrganicLobe(2.45, 1, 1.02, 1.08, 1.0, 0.0, 5.4, 0.0, 7.2),
+        makeOrganicLobe(1.85, 1, 1.04, 0.92, 0.98, -1.35, 4.45, 0.6, 8.6),
+        makeOrganicLobe(1.75, 1, 0.98, 0.95, 1.04, 1.25, 4.6, -0.55, 9.9),
+      ].map(prepGeo),
+      false
+    )!;
 
-    const trunkGeo = new THREE.CylinderGeometry(0.38, 0.58, 2.8, 6);
-    const coneLowGeo = new THREE.ConeGeometry(3.1, 5.2, 8);
-    const coneTopGeo = new THREE.ConeGeometry(2.2, 4.2, 8);
+    // --- Archetype 3: IIUM Royal Palm ("palm") ---
+    const palmTrunkParts: THREE.BufferGeometry[] = [];
+    const pLow = new THREE.CylinderGeometry(0.28, 0.42, 3.8, 7).translate(0, 1.9, 0);
+    const pHigh = new THREE.CylinderGeometry(0.18, 0.28, 4.4, 7).translate(0.12, 5.9, 0);
+    const pCrownShaft = new THREE.CylinderGeometry(0.22, 0.2, 1.15, 7).translate(0.18, 8.45, 0);
+    palmTrunkParts.push(prepGeo(pLow), prepGeo(pHigh), prepGeo(pCrownShaft));
+    const palmTrunkGeo = mergeGeometries(palmTrunkParts, false)!;
 
-    let seed = 4219;
+    const palmFrondParts: THREE.BufferGeometry[] = [];
+    const frondCount = 7;
+    for (let f = 0; f < frondCount; f++) {
+      const ang = (f / frondCount) * Math.PI * 2;
+      // Arching diamond frond blade (inner rise + outer droop)
+      const inner = new THREE.ConeGeometry(0.68, 2.4, 4);
+      inner.scale(0.65, 1.0, 0.22);
+      inner.rotateZ(-Math.PI * 0.34);
+      inner.translate(1.15, 9.25, 0);
+      inner.rotateY(ang);
+      palmFrondParts.push(prepGeo(inner));
+
+      const outer = new THREE.ConeGeometry(0.56, 2.3, 4);
+      outer.scale(0.62, 1.0, 0.18);
+      outer.rotateZ(-Math.PI * 0.62);
+      outer.translate(2.85, 8.65, 0);
+      outer.rotateY(ang);
+      palmFrondParts.push(prepGeo(outer));
+    }
+    const palmCrownCap = makeOrganicLobe(0.68, 0, 1.0, 0.85, 1.0, 0.18, 9.2, 0, 11.3);
+    palmFrondParts.push(prepGeo(palmCrownCap));
+    const palmFoliageGeo = mergeGeometries(palmFrondParts, false)!;
+
+    // Architectural materials with custom GPU wind sway + vertical AO + sunlit crown sheen
+    const trunkMat = new THREE.MeshStandardMaterial({
+      color: 0x7a6250,
+      roughness: 0.92,
+      metalness: 0.0,
+    });
+    const palmTrunkMat = new THREE.MeshStandardMaterial({
+      color: 0x9b8c7a,
+      roughness: 0.88,
+      metalness: 0.0,
+    });
+
+    const createArchitecturalFoliageMat = (swayStrength: number) => {
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.78,
+        metalness: 0.02,
+      });
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms.uTime = treeUniforms.uTime;
+        shader.uniforms.uSway = { value: swayStrength };
+        shader.vertexShader = shader.vertexShader
+          .replace(
+            "#include <common>",
+            `#include <common>
+            uniform float uTime;
+            uniform float uSway;
+            varying float vCanopyH;
+            varying vec3 vWorldNorm;`
+          )
+          .replace(
+            "#include <begin_vertex>",
+            `#include <begin_vertex>
+            vCanopyH = position.y;
+            vec3 instOrigin = vec3(0.0);
+            #ifdef USE_INSTANCING
+              instOrigin = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+            #endif
+            float phase = instOrigin.x * 0.08 + instOrigin.z * 0.07;
+            float heightMask = smoothstep(2.2, 8.5, position.y);
+            transformed.x += sin(uTime * 1.45 + phase) * uSway * heightMask;
+            transformed.z += cos(uTime * 1.15 + phase * 1.3) * (uSway * 0.7) * heightMask;`
+          )
+          .replace(
+            "#include <worldpos_vertex>",
+            `#include <worldpos_vertex>
+            mat3 nMat = mat3(modelMatrix);
+            #ifdef USE_INSTANCING
+              nMat = nMat * mat3(instanceMatrix);
+            #endif
+            vWorldNorm = normalize(nMat * normal);`
+          );
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            "#include <common>",
+            `#include <common>
+            varying float vCanopyH;
+            varying vec3 vWorldNorm;`
+          )
+          .replace(
+            "#include <dithering_fragment>",
+            `// TopoExport-style vertical canopy AO + soft warm sunlit crown highlight
+            float canopyAo = smoothstep(2.4, 7.6, vCanopyH) * 0.28 + 0.74;
+            float sunCrown = clamp(vWorldNorm.y, 0.0, 1.0) * 0.13;
+            gl_FragColor.rgb = gl_FragColor.rgb * canopyAo + vec3(sunCrown * 0.88, sunCrown * 1.04, sunCrown * 0.72);
+            #include <dithering_fragment>`
+          );
+      };
+      return mat;
+    };
+
+    const canopyFoliageMat = createArchitecturalFoliageMat(0.22);
+    const palmFoliageMat = createArchitecturalFoliageMat(0.32);
+
+    // Deterministic RNG for organic TopoExport-style clustering
+    let seed = 42197;
     const rand = () => {
       seed = (seed * 16807) % 2147483647;
       return (seed - 1) / 2147483646;
     };
 
+    type Candidate = {
+      lng: number;
+      lat: number;
+      kind: TreeArchetype;
+      scaleX: number;
+      scaleY: number;
+      rotY: number;
+      colorHex: number;
+    };
+
+    const broadleafPalette = [
+      0x2f684a, // Deep Gombak Forest Emerald
+      0x437c5b, // Architectural Sage
+      0x568f66, // Sunlit Olive-Mint
+      0x3a7251, // Tropical Moss
+      0x2a5b44, // Rich Canopy Teal-Green
+      0x62966a, // Soft Maquette Pistachio
+    ];
+    const palmPalette = [0x3d7f4b, 0x4c8e56, 0x346f43];
+
+    const candidates: Candidate[] = [];
+
+    // 1. Real OSM greenery anchors + tight organic companion clusters (staying inside real park/forest zones)
     for (const [lng, lat] of OSM_TREE_POINTS) {
-      const pos = toLocal(lng, lat);
-      const g = new THREE.Group();
-      const scale = 0.8 + rand() * 0.58;
-      const leafMat = leafMats[Math.floor(rand() * leafMats.length)];
+      const primaryKind: TreeArchetype = rand() < 0.56 ? "canopy" : "park";
+      const baseScale = 0.85 + rand() * 0.62;
+      candidates.push({
+        lng,
+        lat,
+        kind: primaryKind,
+        scaleX: baseScale * (0.94 + rand() * 0.16),
+        scaleY: baseScale * (0.9 + rand() * 0.24),
+        rotY: rand() * Math.PI * 2,
+        colorHex: broadleafPalette[Math.floor(rand() * broadleafPalette.length)],
+      });
 
-      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-      trunk.position.y = 1.4;
+      // Add 2 organic companion trees clustered closely around each real OSM greenery anchor
+      const clusterCount = rand() < 0.72 ? 2 : 1;
+      for (let c = 0; c < clusterCount; c++) {
+        const ang = rand() * Math.PI * 2;
+        const distM = 6.2 + rand() * 7.8;
+        const dLat = (Math.sin(ang) * distM) / 111120;
+        const dLng = (Math.cos(ang) * distM) / 110940;
+        const compKind: TreeArchetype = rand() < 0.5 ? "canopy" : "park";
+        const compScale = 0.68 + rand() * 0.54;
+        candidates.push({
+          lng: lng + dLng,
+          lat: lat + dLat,
+          kind: compKind,
+          scaleX: compScale * (0.92 + rand() * 0.18),
+          scaleY: compScale * (0.86 + rand() * 0.28),
+          rotY: rand() * Math.PI * 2,
+          colorHex:
+            broadleafPalette[Math.floor(rand() * broadleafPalette.length)],
+        });
+      }
+    }
 
-      const foliage = new THREE.Group();
-      const c1 = new THREE.Mesh(coneLowGeo, leafMat);
-      c1.position.y = 4.3;
-      const c2 = new THREE.Mesh(coneTopGeo, leafMat);
-      c2.position.y = 6.9;
-      foliage.add(c1, c2);
-
-      g.add(trunk, foliage);
-      g.position.set(pos.x, pos.y, pos.z);
-      g.scale.setScalar(scale);
-      treesGroup.add(g);
-      registerTerrainObject(g, lng, lat, 0);
-
-      trees.push({
-        group: foliage,
-        phase: rand() * Math.PI * 2,
-        amp: 0.028 + rand() * 0.022,
+    // 2. Curated IIUM Royal Palms along the river promenade, SHAS Mosque courtyard, Main Gate & Lake Maryam
+    const royalPalmCoords: Array<[number, number]> = [
+      // SHAS Mosque & IIUM Fountain Promenade
+      [101.73475, 3.25008],
+      [101.73495, 3.25002],
+      [101.73515, 3.25005],
+      [101.73538, 3.25012],
+      [101.73562, 3.25018],
+      [101.73608, 3.25028],
+      [101.73412, 3.25042],
+      [101.73422, 3.25062],
+      [101.7349, 3.25065],
+      // IIUM Main Gate entrance avenue
+      [101.73332, 3.24865],
+      [101.73348, 3.24852],
+      [101.73375, 3.24898],
+      [101.73392, 3.24912],
+      [101.73322, 3.24892],
+      [101.73368, 3.24868],
+      // Lake Maryam scenic waterfront
+      [101.73712, 3.25845],
+      [101.73715, 3.25892],
+      [101.7372, 3.2593],
+      [101.73885, 3.25905],
+      [101.73895, 3.25945],
+      [101.73862, 3.25865],
+      // KAED & Dar Al-Hikmah Library courtyards
+      [101.73168, 3.25188],
+      [101.73188, 3.25172],
+      [101.73275, 3.25122],
+      [101.73302, 3.25115],
+      [101.73645, 3.25152],
+      [101.73668, 3.2514],
+    ];
+    for (const [lng, lat] of royalPalmCoords) {
+      const s = 0.88 + rand() * 0.34;
+      candidates.push({
+        lng,
+        lat,
+        kind: "palm",
+        scaleX: s,
+        scaleY: s * (0.95 + rand() * 0.2),
+        rotY: rand() * Math.PI * 2,
+        colorHex: palmPalette[Math.floor(rand() * palmPalette.length)],
       });
     }
+
+    // Partition candidates by archetype for InstancedMesh creation
+    const byKind: Record<TreeArchetype, Candidate[]> = {
+      canopy: [],
+      park: [],
+      palm: [],
+    };
+    for (const c of candidates) byKind[c.kind].push(c);
+
+    const geoMap: Record<
+      TreeArchetype,
+      {
+        trunkGeo: THREE.BufferGeometry;
+        foliageGeo: THREE.BufferGeometry;
+        tMat: THREE.Material;
+        fMat: THREE.Material;
+        baseShadowR: number;
+      }
+    > = {
+      canopy: {
+        trunkGeo: canopyTrunkGeo,
+        foliageGeo: canopyFoliageGeo,
+        tMat: trunkMat,
+        fMat: canopyFoliageMat,
+        baseShadowR: 7.4,
+      },
+      park: {
+        trunkGeo: parkTrunkGeo,
+        foliageGeo: parkFoliageGeo,
+        tMat: trunkMat,
+        fMat: canopyFoliageMat,
+        baseShadowR: 5.4,
+      },
+      palm: {
+        trunkGeo: palmTrunkGeo,
+        foliageGeo: palmFoliageGeo,
+        tMat: palmTrunkMat,
+        fMat: palmFoliageMat,
+        baseShadowR: 4.2,
+      },
+    };
+
+    // Single InstancedMesh for soft ground contact shadows beneath every tree
+    const shadowUnitGeo = new THREE.PlaneGeometry(1, 1);
+    shadowUnitGeo.rotateX(-Math.PI / 2);
+    const treeShadowMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          vec4 mvPos = vec4(position, 1.0);
+          #ifdef USE_INSTANCING
+            mvPos = instanceMatrix * mvPos;
+          #endif
+          gl_Position = projectionMatrix * modelViewMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        varying vec2 vUv;
+        void main() {
+          vec2 p = (vUv - 0.5) * 2.0;
+          float d = length(p);
+          float a = smoothstep(1.0, 0.12, d) * 0.24;
+          gl_FragColor = vec4(0.05, 0.11, 0.08, a);
+        }
+      `,
+    });
+    treeShadowMesh = new THREE.InstancedMesh(
+      shadowUnitGeo,
+      treeShadowMat,
+      candidates.length
+    );
+    treeShadowMesh.frustumCulled = false;
+    treesGroup.add(treeShadowMesh);
+
+    const tmpColor = new THREE.Color();
+    let shadowCursor = 0;
+
+    for (const kind of ["canopy", "park", "palm"] as TreeArchetype[]) {
+      const list = byKind[kind];
+      if (list.length === 0) continue;
+      const spec = geoMap[kind];
+
+      const trunkInst = new THREE.InstancedMesh(
+        spec.trunkGeo,
+        spec.tMat,
+        list.length
+      );
+      const canopyInst = new THREE.InstancedMesh(
+        spec.foliageGeo,
+        spec.fMat,
+        list.length
+      );
+      trunkInst.frustumCulled = false;
+      canopyInst.frustumCulled = false;
+
+      list.forEach((item, idx) => {
+        const pos = toLocal(item.lng, item.lat, 0);
+        _dummy.position.set(pos.x, pos.y, pos.z);
+        _dummy.rotation.set(0, item.rotY, 0);
+        _dummy.scale.set(item.scaleX, item.scaleY, item.scaleX);
+        _dummy.updateMatrix();
+
+        trunkInst.setMatrixAt(idx, _dummy.matrix);
+        canopyInst.setMatrixAt(idx, _dummy.matrix);
+        tmpColor.setHex(item.colorHex);
+        canopyInst.setColorAt(idx, tmpColor);
+
+        const sRadius = spec.baseShadowR * item.scaleX;
+        _dummy.position.set(pos.x, pos.y + 0.14, pos.z);
+        _dummy.rotation.set(0, 0, 0);
+        _dummy.scale.set(sRadius, 1, sRadius);
+        _dummy.updateMatrix();
+        treeShadowMesh!.setMatrixAt(shadowCursor, _dummy.matrix);
+
+        treeRecords.push({
+          lng: item.lng,
+          lat: item.lat,
+          rotY: item.rotY,
+          scaleX: item.scaleX,
+          scaleY: item.scaleY,
+          shadowRadius: sRadius,
+          kind,
+          batchIndex: idx,
+          shadowIndex: shadowCursor,
+        });
+        shadowCursor++;
+      });
+
+      trunkInst.instanceMatrix.needsUpdate = true;
+      canopyInst.instanceMatrix.needsUpdate = true;
+      if (canopyInst.instanceColor) canopyInst.instanceColor.needsUpdate = true;
+
+      treesGroup.add(trunkInst, canopyInst);
+      treeBatches[kind] = { trunk: trunkInst, canopy: canopyInst };
+    }
+    treeShadowMesh.instanceMatrix.needsUpdate = true;
   };
 
   // Soft ground contact-shadow shader for grounding 3D landmarks cleanly onto the map
@@ -935,7 +1372,7 @@ export function createIium3DWorldLayer(
       buildMovingWater();
       buildTraffic();
       buildWalkers();
-      buildSwayingTrees();
+      buildArchitecturalTrees();
       loadBlenderLandmarks();
       applyLighting(atmosphere);
     },
@@ -972,13 +1409,8 @@ export function createIium3DWorldLayer(
           w.mesh.position.set(pos.x, pos.y + bob, pos.z);
         }
 
-        // Gentle swaying trees
-        for (const tree of trees) {
-          tree.group.rotation.z =
-            Math.sin(elapsed * 1.35 + tree.phase) * tree.amp;
-          tree.group.rotation.x =
-            Math.cos(elapsed * 1.05 + tree.phase) * (tree.amp * 0.6);
-        }
+        // Gentle GPU wind wave across all instanced architectural trees
+        treeUniforms.uTime.value = elapsed;
       }
 
       const m = new THREE.Matrix4().fromArray(
