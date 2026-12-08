@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-09 00:01`
+- **Last Updated:** `2026-12-09 00:18`
 
 ## 1. Completed Milestones
 
@@ -17,6 +17,7 @@
 | 2026-12-08 | Phase 2 | Authored CI/CD pipeline architecture, rollback runbook, and GitHub Actions workflows (`P2-T3`) | `cicd-engineer` | `docs/project-os/CICD_PIPELINE.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
 | 2026-12-08 | Phases 0–2 | Human Lead explicitly approved Phases 0, 1, and 2 (`P1-T3`, `P2-T4`), unlocking Phase-Gate Lock for Phase 3 | Human Lead | `docs/project-os/PROGRESS_DASHBOARD.md` |
 | 2026-12-09 | Phase 3 | Delivered full mobile browser responsiveness (viewport `dvh`, safe-area insets, non-colliding top HUD, swipeable filters, mobile 3D layers popover, bottom-sheet checkpoint drawer, and mobile modal framing) verified at `390×844` | Implementation Agent | `src/app/layout.tsx`, `src/app/globals.css`, `src/components/meow-iium-app.tsx`, `src/components/map/iium-cat-map.tsx`, `src/components/checkpoints/checkpoint-drawer.tsx`, `src/components/ui/dialog.tsx` |
+| 2026-12-09 | Deployment | Pushed commit `f0d1f59` to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_6cWuCZZsp6E5DkN1oxYjB57Pmpr3` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` + CSP headers) | `deploy-github-vercel` | `https://meowiium.vercel.app`, GitHub `f0d1f59` |
 
 ## 2. Semantic Changelog
 
