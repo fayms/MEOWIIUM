@@ -1,0 +1,6 @@
+from github
+Security Hardening.md
+.env*.local
+node_modules
+.next
+scripts

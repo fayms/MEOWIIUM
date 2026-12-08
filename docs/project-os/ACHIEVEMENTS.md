@@ -1,0 +1,57 @@
+# Project Achievements, Changelog & Lessons Learned
+
+- **Last Updated:** `2026-12-09 00:01`
+
+## 1. Completed Milestones
+
+| Date | Phase | Milestone | Owner / Skill | Verified Artifact |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-08 | Bootstrap | Installed Project-OS rules, 8 modular skills, 4 slash-command workflows, and tracking dashboard | Lead Systems Architect | `docs/project-os/PROGRESS_DASHBOARD.md` |
+| 2026-12-07 | Phase 3 (v1 Baseline) | Built MeowIIUM interactive 3D IIUM Gombak cat map, pixel-art avatar studio, announcements board, and live Supabase backend (`ap-southeast-1`) | Implementation Agent | `src/`, `supabase/schema.sql`, `public/models/` |
+| 2026-12-07 | Phase 4 (Hardening) | Applied Supabase CHECK constraints, column-level UPDATE lockdown, feeding-log trigger, SVG XSS bucket restriction, dynamic 3D splitting, WebGL disposal, CSP headers, OSM attribution, and MIT license; pushed commit `cfd0442` to `main` | `policy-governance` / Implementation Agent | `supabase/hardening-migration.sql`, `next.config.ts`, `LICENSE` |
+| 2026-12-08 | Deployment Preview | Deployed `meowiium` to Vercel (`https://meowiium.vercel.app`, `sin1` edge) with Supabase env vars verified `HTTP 200` | DevOps / Vercel CLI | `https://meowiium.vercel.app` |
+| 2026-12-08 | Phase 0 | Finalized MeowIIUM Masterplan (vision, personas, scope/non-goals, KPIs, 6 scored risks) and Phases 0–6 atomic WBS | `masterplan-architect` | `docs/project-os/MASTERPLAN.md`, `docs/project-os/PLAN_OF_ACTIONS.md` |
+| 2026-12-08 | Phase 1 | Authored System Architecture specification (C4, Sequence, ER diagrams, API contracts) and 4 foundational ADRs | `system-architect` | `docs/project-os/ARCHITECTURE.md`, `docs/project-os/ADRs/ADR-001`..`004` |
+| 2026-12-08 | Phase 2 | Authored Engineering, Security, Privacy, Licensing & AI Governance Policies | `policy-governance` | `docs/project-os/POLICIES.md` |
+| 2026-12-08 | Phase 2 | Defined Git branching strategy, Conventional Commits, PR template, RACI matrix, and escalation rules (`P2-T2`) | `collaboration-manager` | `docs/project-os/COLLABORATION.md` |
+| 2026-12-08 | Phase 2 | Authored CI/CD pipeline architecture, rollback runbook, and GitHub Actions workflows (`P2-T3`) | `cicd-engineer` | `docs/project-os/CICD_PIPELINE.md`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` |
+| 2026-12-08 | Phases 0–2 | Human Lead explicitly approved Phases 0, 1, and 2 (`P1-T3`, `P2-T4`), unlocking Phase-Gate Lock for Phase 3 | Human Lead | `docs/project-os/PROGRESS_DASHBOARD.md` |
+| 2026-12-09 | Phase 3 | Delivered full mobile browser responsiveness (viewport `dvh`, safe-area insets, non-colliding top HUD, swipeable filters, mobile 3D layers popover, bottom-sheet checkpoint drawer, and mobile modal framing) verified at `390×844` | Implementation Agent | `src/app/layout.tsx`, `src/app/globals.css`, `src/components/meow-iium-app.tsx`, `src/components/map/iium-cat-map.tsx`, `src/components/checkpoints/checkpoint-drawer.tsx`, `src/components/ui/dialog.tsx` |
+
+## 2. Semantic Changelog
+
+### [Unreleased]
+#### Added
+- Global orchestration governance rule (`.agents/rules/master-orchestration.md`) enforcing Phase-Gate Locks, State Sync, and Role Handoffs.
+- Eight modular Project-OS skills under `.agents/skills/`: `masterplan-architect`, `system-architect`, `policy-governance`, `collaboration-manager`, `cicd-engineer`, `uat-coordinator`, `timeline-tracker`, and `achievement-logger`.
+- Four slash-command workflows under `.agents/workflows/`: `/init_project`, `/plan_phase`, `/status`, and `/prep_release`.
+- Foundational Project-OS specifications: `MASTERPLAN.md`, `PLAN_OF_ACTIONS.md`, `ARCHITECTURE.md`, `ADRs/ADR-001`..`ADR-004`, and `POLICIES.md`.
+- Collaboration & Operating Protocol (`docs/project-os/COLLABORATION.md`) covering protected `main`, pre-work `git fetch` sync, Conventional Commits, PR template, Phases 0–6 RACI matrix, and escalation rules.
+- CI/CD Pipeline & Release Architecture (`docs/project-os/CICD_PIPELINE.md`) plus least-privilege GitHub Actions workflows (`.github/workflows/ci.yml` and `.github/workflows/release.yml`).
+- Interactive 3D IIUM Gombak campus cat atlas (`MapLibre GL JS` + `OpenFreeMap` + `Three.js` 19 `.glb` landmarks + TopoExport instanced tropical trees), client-side HTML5 Canvas pixel-art avatar studio, community Radar noticeboard, and Admin-only checkpoint RBAC (`supabase/admin-migration.sql`).
+- Root MIT `LICENSE`, OpenStreetMap ODbL attribution badge, and photo upload rights consent notices.
+- Mobile-responsive layout across phones (`360px`–`430px`): `viewportFit: "cover"`, `100dvh` layout, non-colliding top HUD, single-row swipeable zone filters, mobile Missing Cat banner, compact mobile 3D/Terrain/Style popover, bottom-sheet Checkpoint Drawer with mobile `flyTo` centering, and safe-area-aware action dock & dialogs.
+
+#### Performance
+- Code-split `IiumCatMap` via `next/dynamic(..., { ssr: false })` and `iium-3d-world-layer.ts` via dynamic `import()`, reducing `/` First Load JS to `253 kB`.
+- Added deterministic Three.js WebGL resource disposal (`BufferGeometry`, `Material`, `Texture`, `InstancedMesh`, render lists) and async `GLTFLoader` cancellation guards on layer removal.
+
+#### Security
+- Applied `supabase/hardening-migration.sql`: table-level `CHECK` constraints, column-level `UPDATE (food_status, last_fed_at, last_fed_by)` lockdown for `anon`, `SECURITY DEFINER` feeding-log sync trigger (`trg_sync_checkpoint_on_feeding_log`), and raster-only MIME restriction (`image/png`, `image/webp`) on `cat-avatars` preventing Stored SVG XSS.
+- Configured `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin` in `next.config.ts`.
+
+## 3. Performance & Security Wins
+
+| Date | Category | Win Description | Before | After | Verification |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-08 | Governance | Enforced pre-code Phase-Gate Lock across all agents | Unstructured ad-hoc coding | Hard lock until Phases 1 & 2 `[APPROVED]` | `.agents/rules/master-orchestration.md` |
+| 2026-12-07 | Performance | Code-split MapLibre + Three.js 3D campus layer out of initial `/` bundle | `522 kB` First Load JS (even prior to Three.js) | `253 kB` First Load JS (`150 kB` route) | `npm run build` (`next build` output) |
+| 2026-12-07 | Security | Eliminated Stored SVG XSS vector & broad anonymous checkpoint updates | `image/svg+xml` allowed in `cat-avatars`; full table `UPDATE` for `anon` | Raster-only (`png`/`webp`), column-level `UPDATE` + `SECURITY DEFINER` trigger | Supabase `get_advisors(security)`: 0 DB/RLS lints |
+| 2026-12-08 | Security | Deployed production HTTP security headers + scoped CSP | No custom security headers | CSP + `nosniff` + `DENY` + `strict-origin-when-cross-origin` + HSTS | `vercel curl https://meowiium.vercel.app -- -I` (`200 OK`) |
+
+## 4. Post-Mortem Lessons Learned
+
+| Date | Issue / Blocker | Root Cause | Resolution | Preventive Guardrail |
+| :--- | :--- | :--- | :--- | :--- |
+| 2026-12-07 | Active map marker pill rendered white text on white background in Tailwind v4 | Static `bg-white/95` remained alongside conditional `bg-[#0f766e]` in the same class string and won CSS cascade specificity | Made background/border/text classes mutually exclusive in the ternary branch | Always inspect active/selected UI states visually in browser before sign-off |
+| 2026-12-08 | Local working tree nearly diverged from upstream commit `053a1c3` (TopoExport 3D trees) before first Git push | Local workspace was initialized after downloading an earlier ZIP snapshot before `hazlamwoo` pushed `053a1c3` | Fetched `origin/main`, ran `git reset --mixed origin/main`, restored upstream tree files, and cleanly re-applied WebGL disposal on top before pushing `cfd0442` | Always fetch `origin/main` and inspect `git show --stat` before staging/pushing; formalize Git protocol in `COLLABORATION.md` (`P2-T2`) |

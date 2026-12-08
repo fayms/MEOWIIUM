@@ -489,6 +489,7 @@ export function IiumCatMap({
   const [show3DBuildings, setShow3DBuildings] = useState(true);
   const [showTerrain, setShowTerrain] = useState(true);
   const [mapReady, setMapReady] = useState(false);
+  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
 
   const mapStyleRef = useRef(mapStyle);
   const atmosphereRef = useRef(atmosphere);
@@ -749,15 +750,20 @@ export function IiumCatMap({
     const map = mapRef.current;
     if (!map || !flyToTarget) return;
     const isWide = typeof window !== "undefined" && window.innerWidth >= 900;
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 640;
+    const mobileBottomPad =
+      isMobile && selectedCheckpointId
+        ? Math.round(window.innerHeight * 0.54)
+        : 120;
     map.flyTo({
       center: [flyToTarget.lng, flyToTarget.lat],
-      zoom: Math.max(map.getZoom(), 17.2),
+      zoom: Math.max(map.getZoom(), isMobile ? 16.8 : 17.2),
       pitch: show3DBuildingsRef.current ? 60 : 0,
       padding: {
-        top: 72,
-        bottom: 120,
-        left: 32,
-        right: selectedCheckpointId && isWide ? 405 : 32,
+        top: isMobile ? 84 : 72,
+        bottom: mobileBottomPad,
+        left: isMobile ? 16 : 32,
+        right: selectedCheckpointId && isWide ? 405 : isMobile ? 16 : 32,
       },
       duration: 900,
       essential: true,
@@ -938,7 +944,123 @@ export function IiumCatMap({
         </div>
       )}
 
-      {/* Floating Map Controls (Bottom-Left) */}
+      {/* Mobile Compact Map Controls (Bottom-Left above dock) */}
+      <div className="absolute bottom-[calc(7.1rem+env(safe-area-inset-bottom))] left-3 z-10 flex flex-col items-start gap-2 sm:hidden">
+        {mobileControlsOpen && (
+          <div className="flex w-[calc(100vw-1.5rem)] max-w-[300px] flex-col gap-2 rounded-2xl border border-white/85 bg-white/95 p-2.5 shadow-xl backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant={show3DBuildings ? "default" : "outline"}
+                aria-pressed={show3DBuildings}
+                onClick={handleToggle3DBuildings}
+                className="h-7 rounded-full px-2.5 text-[11px] font-bold"
+              >
+                <Building2 className="size-3" />
+                3D
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={showTerrain ? "default" : "outline"}
+                aria-pressed={showTerrain}
+                onClick={() => setShowTerrain((t) => !t)}
+                className="h-7 rounded-full px-2.5 text-[11px] font-bold"
+              >
+                <Mountain className="size-3" />
+                Terrain
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={livingQuality === "full" ? "default" : "outline"}
+                onClick={() =>
+                  setLivingQuality((q) => (q === "full" ? "lite" : "full"))
+                }
+                className="h-7 rounded-full px-2.5 text-[11px] font-bold"
+              >
+                <Sparkles className="size-3" />
+                {livingQuality === "full" ? "Live 3D" : "Lite 3D"}
+              </Button>
+              {mapStyle === "immersive" && (
+                <div className="flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 p-0.5">
+                  {(
+                    [
+                      ["day", Sun, "Daylight"],
+                      ["golden", Sunset, "Golden Hour"],
+                      ["night", Moon, "Night"],
+                    ] as const
+                  ).map(([mode, Icon, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      title={label}
+                      onClick={() => setAtmosphere(mode)}
+                      className={cn(
+                        "flex size-6 items-center justify-center rounded-full transition cursor-pointer",
+                        atmosphere === mode
+                          ? "bg-[#182320] text-[#fef3c7] shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      <Icon className="size-3" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-secondary/70 p-1">
+              {(Object.keys(MAP_STYLES) as MapStyleKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => handleChangeStyle(key)}
+                  className={cn(
+                    "flex-1 rounded-lg px-2 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all cursor-pointer",
+                    mapStyle === key
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {MAP_STYLES[key].label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleRecenter}
+            aria-label="Recenter map to IIUM"
+            className="h-8 rounded-full border-white/80 bg-white/92 px-2.5 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
+          >
+            <Compass className="size-3.5 text-primary" />
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={mobileControlsOpen ? "default" : "outline"}
+            aria-label="Map layers and 3D controls"
+            aria-expanded={mobileControlsOpen}
+            onClick={() => setMobileControlsOpen((v) => !v)}
+            className={cn(
+              "h-8 rounded-full px-2.5 text-xs font-bold shadow-lg backdrop-blur-md",
+              !mobileControlsOpen && "border-white/80 bg-white/92"
+            )}
+          >
+            <Layers className="size-3.5" />
+            <span>3D</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Floating Map Controls (Bottom-Left Desktop) */}
       <div className="absolute bottom-5 left-3.5 z-10 hidden flex-col items-start gap-2 sm:flex">
         <div className="flex items-center gap-1.5">
           <Button
@@ -1054,7 +1176,7 @@ export function IiumCatMap({
       <div
         role="contentinfo"
         aria-label="Map data attribution"
-        className="pointer-events-auto absolute bottom-1.5 right-2 z-10 flex items-center gap-1.5 rounded-full border border-border/80 bg-white/92 px-2.5 py-0.5 text-[10px] font-medium text-[#334155] shadow-xs backdrop-blur-md"
+        className="pointer-events-auto absolute bottom-[max(0.25rem,env(safe-area-inset-bottom))] right-2 z-10 flex items-center gap-1.5 rounded-full border border-border/80 bg-white/92 px-2.5 py-0.5 text-[9.5px] font-medium text-[#334155] shadow-xs backdrop-blur-md sm:text-[10px]"
       >
         <a
           href="https://www.openstreetmap.org/copyright"

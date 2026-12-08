@@ -1,10 +1,17 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "MeowIIUM — Interactive IIUM Campus Cat Map",
   description:
     "Explore IIUM Gombak cat feeding checkpoints, generate pixel-art cat avatars, log campus cat profiles, and post missing or adoption announcements.",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0f766e",
 };
 
 export default function RootLayout({

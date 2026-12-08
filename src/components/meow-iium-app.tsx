@@ -328,6 +328,9 @@ export function MeowIiumApp() {
   const handleSelectCheckpoint = useCallback(
     (checkpointId: string) => {
       setSpotMenuOpen(false);
+      if (typeof window !== "undefined" && window.innerWidth < 640) {
+        setExplorerOpen(false);
+      }
       setSelectedCheckpointId(checkpointId);
       const cp = checkpointMap.get(checkpointId);
       if (cp) {
@@ -339,6 +342,9 @@ export function MeowIiumApp() {
 
   const handleJumpToCheckpoint = useCallback((cp: Checkpoint) => {
     setSpotMenuOpen(false);
+    if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setExplorerOpen(false);
+    }
     setSelectedCheckpointId(cp.id);
     setFlyToTarget({ lng: cp.lng, lat: cp.lat, ts: Date.now() });
   }, []);
@@ -535,13 +541,16 @@ export function MeowIiumApp() {
     if (explorerOpen && activeTab === tab) {
       setExplorerOpen(false);
     } else {
+      if (typeof window !== "undefined" && window.innerWidth < 640) {
+        setSelectedCheckpointId(null);
+      }
       setActiveTab(tab);
       setExplorerOpen(true);
     }
   };
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden bg-[#f3f1ec]">
+    <div className="relative h-dvh w-full overflow-hidden bg-[#f3f1ec]">
       {/* Full-Bleed 3D Campus Overworld Map */}
       <main className="relative h-full w-full">
         <IiumCatMap
@@ -561,30 +570,130 @@ export function MeowIiumApp() {
           discoveredCatIds={discoveredCatIds}
         />
 
-        {/* TOP-LEFT FLOATING GAME BRAND + ZONE FILTER PILLS */}
-        <div className="pointer-events-none absolute left-3.5 top-3.5 z-20 flex flex-col items-start gap-2">
-          <div className="pointer-events-auto flex items-center gap-2.5 rounded-full border border-white/80 bg-white/92 py-1.5 pl-2 pr-3.5 shadow-lg backdrop-blur-md">
-            <img
-              src={BRAND_SPRITE}
-              alt="MeowIIUM mascot"
-              className="pixelated h-8 w-8 shrink-0 rounded-full border-2 border-primary/30 bg-[#e6f4f1]"
-            />
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-black tracking-tight text-[#182320]">
-                Meow<span className="text-primary">IIUM</span>
-              </h1>
-              <span className="hidden rounded-full bg-[#e6f4f1] px-2 py-0.5 font-[family-name:var(--font-pixel)] text-[8px] font-bold text-[#0f766e] sm:inline-block">
-                3D ATLAS
-              </span>
-              <span className="flex items-center gap-1 text-[11px] font-bold text-muted-foreground">
-                <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                {cats.length} Cats · {checkpoints.length} Spots
-              </span>
+        {/* TOP FLOATING HUD (Responsive non-colliding brand, system pills, swipeable filters & missing radar) */}
+        <div className="pointer-events-none absolute inset-x-2.5 top-[max(0.625rem,env(safe-area-inset-top))] z-20 flex flex-col gap-1.5 sm:inset-x-3.5 sm:top-3.5 sm:gap-2">
+          {/* Top Row: Brand Pill + Desktop Radar + System Pills */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-white/80 bg-white/92 py-1 pl-1.5 pr-3 shadow-lg backdrop-blur-md sm:gap-2.5 sm:py-1.5 sm:pl-2 sm:pr-3.5">
+              <img
+                src={BRAND_SPRITE}
+                alt="MeowIIUM mascot"
+                className="pixelated h-7 w-7 shrink-0 rounded-full border-2 border-primary/30 bg-[#e6f4f1] sm:h-8 sm:w-8"
+              />
+              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+                <h1 className="truncate text-xs font-black tracking-tight text-[#182320] sm:text-sm">
+                  Meow<span className="text-primary">IIUM</span>
+                </h1>
+                <span className="hidden rounded-full bg-[#e6f4f1] px-2 py-0.5 font-[family-name:var(--font-pixel)] text-[8px] font-bold text-[#0f766e] sm:inline-block">
+                  3D ATLAS
+                </span>
+                <span className="flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-muted-foreground sm:text-[11px]">
+                  <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="sm:hidden">{cats.length} Cats</span>
+                  <span className="hidden sm:inline">
+                    {cats.length} Cats · {checkpoints.length} Spots
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* Desktop Center Missing Cat Radar Pill */}
+            {!isPlacingCheckpoint &&
+              activeMissingAnnouncements.length > 0 &&
+              !selectedCheckpoint && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const topMissing = activeMissingAnnouncements[0];
+                    const cp = topMissing.checkpoint_id
+                      ? checkpointMap.get(topMissing.checkpoint_id)
+                      : null;
+                    if (cp) handleJumpToCheckpoint(cp);
+                    setActiveTab("notices");
+                    setExplorerOpen(true);
+                  }}
+                  className="pointer-events-auto hidden items-center gap-2 rounded-full border border-red-300 bg-gradient-to-r from-[#dc2626] to-[#ea580c] py-1.5 pl-2 pr-3.5 text-left text-white shadow-[0_10px_24px_rgba(220,38,38,0.4)] transition hover:scale-[1.02] cursor-pointer lg:flex"
+                >
+                  {activeMissingAnnouncements[0].pixel_avatar_url && (
+                    <img
+                      src={activeMissingAnnouncements[0].pixel_avatar_url}
+                      alt="Missing cat"
+                      className="pixelated h-7 w-7 shrink-0 rounded-full border border-white/60 bg-white/20"
+                    />
+                  )}
+                  <div className="max-w-[230px]">
+                    <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-red-100">
+                      <AlertTriangle className="size-2.5" />
+                      Missing Cat Radar
+                    </span>
+                    <p className="truncate text-[11px] font-extrabold">
+                      {activeMissingAnnouncements[0].title}
+                    </p>
+                  </div>
+                </button>
+              )}
+
+            {/* Right System Pills */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              {isAdmin && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isPlacingCheckpoint ? "default" : "outline"}
+                  onClick={() => setIsPlacingCheckpoint((v) => !v)}
+                  aria-label="Pin new checkpoint"
+                  className="h-8 rounded-full border-white/80 bg-white/92 px-2.5 text-xs font-bold shadow-lg backdrop-blur-md sm:px-3"
+                >
+                  <MapPinPlus className="size-3.5 text-primary" />
+                  <span className="hidden sm:inline">
+                    {isPlacingCheckpoint ? "Click Map..." : "Pin Spot"}
+                  </span>
+                </Button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAdminDialogOpen(true)}
+                title={isAdmin ? "Admin mode active" : "Admin sign in"}
+                aria-label={isAdmin ? "Admin mode active" : "Admin sign in"}
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-md transition cursor-pointer sm:px-3",
+                  isAdmin
+                    ? "border-primary/40 bg-[#0f766e] text-white"
+                    : "border-white/80 bg-white/92 text-[#182320] hover:bg-white"
+                )}
+              >
+                {isAdmin ? (
+                  <ShieldCheck className="size-3.5" />
+                ) : (
+                  <Shield className="size-3.5 text-muted-foreground" />
+                )}
+                <span className="hidden sm:inline">Admin</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSupabaseDialogOpen(true)}
+                title="Supabase database status"
+                aria-label="Database connection status"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/80 bg-white/92 px-2.5 text-[11px] font-bold text-[#182320] shadow-lg backdrop-blur-md transition hover:bg-white cursor-pointer sm:px-3"
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    dataMode === "supabase" ? "bg-emerald-500" : "bg-amber-500"
+                  )}
+                />
+                <Database className="size-3.5 text-muted-foreground" />
+                <span className="hidden sm:inline">
+                  {dataMode === "supabase" ? "Live DB" : "Demo"}
+                </span>
+              </button>
             </div>
           </div>
 
-          {/* Quick Zone Filter Pills */}
-          <div className="pointer-events-auto flex flex-wrap items-center gap-1">
+          {/* Second Row: Single-line swipeable Zone Filter Pills */}
+          <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
             {[
               ["all", "All"],
               ["Central Campus", "Central"],
@@ -597,7 +706,7 @@ export function MeowIiumApp() {
                 type="button"
                 onClick={() => setZoneFilter(val)}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
+                  "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
                   zoneFilter === val
                     ? "border-[#0f766e] bg-[#0f766e] text-white"
                     : "border-white/80 bg-white/88 text-[#182320] hover:bg-white"
@@ -607,100 +716,46 @@ export function MeowIiumApp() {
               </button>
             ))}
           </div>
-        </div>
 
-        {/* TOP-CENTER FLOATING MISSING CAT RESCUE BEACON PILL */}
-        {!isPlacingCheckpoint &&
-          activeMissingAnnouncements.length > 0 &&
-          !selectedCheckpoint && (
-            <button
-              type="button"
-              onClick={() => {
-                const topMissing = activeMissingAnnouncements[0];
-                const cp = topMissing.checkpoint_id
-                  ? checkpointMap.get(topMissing.checkpoint_id)
-                  : null;
-                if (cp) handleJumpToCheckpoint(cp);
-                setActiveTab("notices");
-                setExplorerOpen(true);
-              }}
-              className="absolute left-1/2 top-3.5 z-20 hidden -translate-x-1/2 items-center gap-2 rounded-full border border-red-300 bg-gradient-to-r from-[#dc2626] to-[#ea580c] py-1.5 pl-2 pr-3.5 text-left text-white shadow-[0_10px_24px_rgba(220,38,38,0.4)] transition hover:scale-[1.02] cursor-pointer lg:flex"
-            >
-              {activeMissingAnnouncements[0].pixel_avatar_url && (
-                <img
-                  src={activeMissingAnnouncements[0].pixel_avatar_url}
-                  alt="Missing cat"
-                  className="pixelated h-7 w-7 shrink-0 rounded-full border border-white/60 bg-white/20"
-                />
-              )}
-              <div className="max-w-[230px]">
-                <span className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-red-100">
+          {/* Mobile Compact Missing Cat Banner */}
+          {!isPlacingCheckpoint &&
+            activeMissingAnnouncements.length > 0 &&
+            !selectedCheckpoint &&
+            !explorerOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  const topMissing = activeMissingAnnouncements[0];
+                  const cp = topMissing.checkpoint_id
+                    ? checkpointMap.get(topMissing.checkpoint_id)
+                    : null;
+                  if (cp) handleJumpToCheckpoint(cp);
+                  setActiveTab("notices");
+                  setExplorerOpen(true);
+                }}
+                className="pointer-events-auto flex w-full items-center gap-2 rounded-full border border-red-300 bg-gradient-to-r from-[#dc2626] to-[#ea580c] py-1 pl-1.5 pr-3 text-left text-white shadow-lg transition active:scale-[0.99] cursor-pointer lg:hidden"
+              >
+                {activeMissingAnnouncements[0].pixel_avatar_url && (
+                  <img
+                    src={activeMissingAnnouncements[0].pixel_avatar_url}
+                    alt="Missing cat"
+                    className="pixelated h-6 w-6 shrink-0 rounded-full border border-white/60 bg-white/20"
+                  />
+                )}
+                <span className="flex shrink-0 items-center gap-1 text-[9px] font-black uppercase tracking-wider text-red-100">
                   <AlertTriangle className="size-2.5" />
-                  Missing Cat Radar
+                  Missing
                 </span>
-                <p className="truncate text-[11px] font-extrabold">
+                <p className="min-w-0 flex-1 truncate text-[11px] font-extrabold">
                   {activeMissingAnnouncements[0].title}
                 </p>
-              </div>
-            </button>
-          )}
-
-        {/* TOP-RIGHT COMPACT SYSTEM PILLS */}
-        <div className="absolute right-3.5 top-3.5 z-20 flex items-center gap-1.5">
-          {isAdmin && (
-            <Button
-              type="button"
-              size="sm"
-              variant={isPlacingCheckpoint ? "default" : "outline"}
-              onClick={() => setIsPlacingCheckpoint((v) => !v)}
-              className="h-8 rounded-full border-white/80 bg-white/92 px-3 text-xs font-bold shadow-lg backdrop-blur-md"
-            >
-              <MapPinPlus className="size-3.5 text-primary" />
-              {isPlacingCheckpoint ? "Click Map..." : "Pin Spot"}
-            </Button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setAdminDialogOpen(true)}
-            title={isAdmin ? "Admin mode active" : "Admin sign in"}
-            className={cn(
-              "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold shadow-lg backdrop-blur-md transition cursor-pointer",
-              isAdmin
-                ? "border-primary/40 bg-[#0f766e] text-white"
-                : "border-white/80 bg-white/92 text-[#182320] hover:bg-white"
+              </button>
             )}
-          >
-            {isAdmin ? (
-              <ShieldCheck className="size-3.5" />
-            ) : (
-              <Shield className="size-3.5 text-muted-foreground" />
-            )}
-            <span className="hidden sm:inline">Admin</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setSupabaseDialogOpen(true)}
-            title="Supabase database status"
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/80 bg-white/92 px-3 text-[11px] font-bold text-[#182320] shadow-lg backdrop-blur-md transition hover:bg-white cursor-pointer"
-          >
-            <span
-              className={cn(
-                "size-2 rounded-full",
-                dataMode === "supabase" ? "bg-emerald-500" : "bg-amber-500"
-              )}
-            />
-            <Database className="size-3.5 text-muted-foreground" />
-            <span className="hidden sm:inline">
-              {dataMode === "supabase" ? "Live DB" : "Demo"}
-            </span>
-          </button>
         </div>
 
-        {/* FLOATING GLASS EXPLORER / MEOWDEX SHEET (Left on desktop, bottom overlay on mobile) */}
+        {/* FLOATING GLASS EXPLORER / MEOWDEX SHEET (Left on desktop, safe-area sheet on mobile) */}
         {explorerOpen && (
-          <aside className="absolute bottom-24 left-3.5 top-28 z-20 flex w-[calc(100vw-28px)] max-w-[365px] flex-col overflow-hidden rounded-3xl border border-white/85 bg-white/94 shadow-[0_20px_50px_rgba(15,23,42,0.22)] backdrop-blur-xl">
+          <aside className="absolute inset-x-2 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] top-24 z-20 flex max-h-[calc(100dvh-12rem)] flex-col overflow-hidden rounded-3xl border border-white/85 bg-white/95 shadow-[0_20px_50px_rgba(15,23,42,0.22)] backdrop-blur-xl sm:inset-x-auto sm:bottom-24 sm:left-3.5 sm:top-28 sm:max-h-none sm:w-[365px]">
             <div className="flex items-center gap-2 border-b border-border/70 p-3">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -730,15 +785,21 @@ export function MeowIiumApp() {
             >
               <div className="border-b border-border/70 px-3 py-2">
                 <TabsList className="grid w-full grid-cols-3 rounded-full">
-                  <TabsTrigger value="cats" className="rounded-full text-xs">
+                  <TabsTrigger
+                    value="cats"
+                    className="rounded-full px-1.5 text-[11px] sm:px-3 sm:text-xs"
+                  >
                     Meowdex ({discoveredCount}/{cats.length})
                   </TabsTrigger>
-                  <TabsTrigger value="spots" className="rounded-full text-xs">
+                  <TabsTrigger
+                    value="spots"
+                    className="rounded-full px-1.5 text-[11px] sm:px-3 sm:text-xs"
+                  >
                     Spots ({filteredCheckpoints.length})
                   </TabsTrigger>
                   <TabsTrigger
                     value="notices"
-                    className="gap-1 rounded-full text-xs"
+                    className="gap-1 rounded-full px-1.5 text-[11px] sm:px-3 sm:text-xs"
                   >
                     Radar
                     {activeAnnouncementCount > 0 && (
@@ -996,11 +1057,16 @@ export function MeowIiumApp() {
           </div>
         )}
 
-        {/* BOTTOM-CENTER POKÉMON GO ACTION DOCK */}
-        <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2.5">
+        {/* BOTTOM-CENTER POKÉMON GO ACTION DOCK (hidden on mobile while checkpoint bottom sheet is open) */}
+        <div
+          className={cn(
+            "pointer-events-none absolute bottom-[max(1.85rem,calc(env(safe-area-inset-bottom)+1.5rem))] left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2.5 sm:bottom-5",
+            selectedCheckpoint && "hidden sm:flex"
+          )}
+        >
           {/* Quick Spot Action Popover */}
           {spotMenuOpen && (
-            <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/85 bg-[#182320]/95 p-2 text-white shadow-2xl backdrop-blur-md">
+            <div className="pointer-events-auto flex max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/85 bg-[#182320]/95 p-2 text-white shadow-2xl backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => handleOpenAddCat(null)}
@@ -1111,7 +1177,7 @@ export function MeowIiumApp() {
 
         {/* Toast Notification */}
         {toastMessage && (
-          <div className="pointer-events-none absolute bottom-24 left-1/2 z-30 -translate-x-1/2 rounded-full border border-emerald-400/40 bg-[#182320]/95 px-4 py-2 text-xs font-extrabold text-[#f6fffd] shadow-2xl backdrop-blur-md">
+          <div className="pointer-events-none absolute bottom-[calc(6.25rem+env(safe-area-inset-bottom))] left-1/2 z-30 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-full border border-emerald-400/40 bg-[#182320]/95 px-4 py-2 text-center text-xs font-extrabold text-[#f6fffd] shadow-2xl backdrop-blur-md sm:bottom-24">
             {toastMessage}
           </div>
         )}

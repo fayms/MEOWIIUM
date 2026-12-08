@@ -64,6 +64,17 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 .pixelated {
@@ -83,6 +94,13 @@ body {
 
 .maplibregl-ctrl-bottom-right {
   bottom: 28px !important;
+}
+
+@media (max-width: 639px) {
+  .maplibregl-ctrl-bottom-right {
+    bottom: 112px !important;
+    right: 4px !important;
+  }
 }
 
 .maplibregl-ctrl-attrib {

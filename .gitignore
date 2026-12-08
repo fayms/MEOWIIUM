@@ -1,8 +1,11 @@
 node_modules/
 .next/
+.vercel
 out/
 .env*.local
 from github/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+Security Hardening.md
+

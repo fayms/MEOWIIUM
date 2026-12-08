@@ -110,9 +110,14 @@ export function CheckpointDrawer({
   };
 
   return (
-    <aside className="absolute right-3 top-3 bottom-3 z-20 flex w-[calc(100%-1.5rem)] max-w-[390px] flex-col overflow-hidden rounded-2xl border border-border bg-background/96 shadow-2xl backdrop-blur-md">
+    <aside className="absolute inset-x-0 bottom-0 top-auto z-30 flex max-h-[68dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-b-0 border-border bg-background/97 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-md sm:inset-x-auto sm:right-3 sm:top-3 sm:bottom-3 sm:max-h-none sm:w-[390px] sm:rounded-2xl sm:border-b sm:pb-0">
+      {/* Mobile Bottom-Sheet Grab Handle */}
+      <div className="flex justify-center bg-card pt-2 pb-0.5 sm:hidden">
+        <span className="h-1 w-10 rounded-full bg-border" />
+      </div>
+
       {/* Header */}
-      <div className="relative border-b border-border bg-card p-4">
+      <div className="relative border-b border-border bg-card p-3.5 sm:p-4">
         <button
           type="button"
           onClick={onClose}
