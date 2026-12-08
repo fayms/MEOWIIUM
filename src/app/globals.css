@@ -173,3 +173,30 @@ body {
 .beacon-ring-3d {
   transform: rotateX(62deg);
 }
+
+/* 3-Tier Map Marker LOD via container class (.map-tier-near / mid / far) */
+.iium-marker-far-dot {
+  display: none;
+}
+
+.map-tier-mid .iium-marker-btn:not(.iium-marker-missing):not(.iium-marker-selected) .iium-marker-sprite {
+  width: 2rem;
+  height: 2rem;
+}
+
+.map-tier-mid .iium-marker-btn:not(.iium-marker-missing):not(.iium-marker-selected) .iium-marker-badge,
+.map-tier-mid .iium-marker-btn:not(.iium-marker-missing):not(.iium-marker-selected) .iium-marker-label {
+  display: none;
+}
+
+.map-tier-far .iium-marker-btn:not(.iium-marker-missing):not(.iium-marker-selected) .iium-marker-full {
+  display: none;
+}
+
+.map-tier-far .iium-marker-btn:not(.iium-marker-missing):not(.iium-marker-selected) .iium-marker-far-dot {
+  display: flex;
+}
+
+.map-atmosphere-night .iium-marker-btn .beacon-ring-3d {
+  filter: brightness(1.18);
+}
