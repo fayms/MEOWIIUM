@@ -81,6 +81,10 @@ body {
   backdrop-filter: blur(8px);
 }
 
+.maplibregl-ctrl-bottom-right {
+  bottom: 28px !important;
+}
+
 .maplibregl-ctrl-attrib {
   background: rgba(250, 247, 242, 0.85) !important;
   backdrop-filter: blur(6px);

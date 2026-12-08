@@ -237,21 +237,43 @@ export async function logCheckpointFeeding(
   const supabase = getSupabaseClient();
 
   if (supabase && isSupabaseConfigured()) {
-    await Promise.all([
-      supabase
+    if (foodStatus === "stocked") {
+      // Rely on the AFTER INSERT database trigger (sync_checkpoint_on_feeding_log)
+      // to atomically update checkpoints.food_status, last_fed_at, and last_fed_by.
+      const { data, error } = await supabase
+        .from("feeding_logs")
+        .insert({
+          checkpoint_id: checkpointId,
+          fed_by: cleanFeeder,
+          food_type: foodType,
+        })
+        .select("created_at")
+        .single();
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      return {
+        last_fed_at: (data?.created_at as string | undefined) ?? nowIso,
+        last_fed_by: cleanFeeder,
+        food_status: "stocked",
+      };
+    } else {
+      // Flagging bowls as low / needs_refill uses the column-restricted UPDATE grant
+      const { error } = await supabase
         .from("checkpoints")
         .update({
           last_fed_at: nowIso,
           last_fed_by: cleanFeeder,
           food_status: foodStatus,
         })
-        .eq("id", checkpointId),
-      supabase.from("feeding_logs").insert({
-        checkpoint_id: checkpointId,
-        fed_by: cleanFeeder,
-        food_type: foodType,
-      }),
-    ]);
+        .eq("id", checkpointId);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+    }
   } else {
     const store = loadLocalStore();
     store.checkpoints = store.checkpoints.map((cp) =>
@@ -279,8 +301,14 @@ export async function createCatRecord(input: NewCatInput): Promise<Cat> {
   const supabase = getSupabaseClient();
 
   if (supabase && isSupabaseConfigured()) {
+    const isRasterAvatar =
+      input.pixel_avatar_data_url.startsWith("data:image/png") ||
+      input.pixel_avatar_data_url.startsWith("data:image/webp");
+
     const [pixelUrl, photoUrl] = await Promise.all([
-      uploadDataUrlToBucket("cat-avatars", input.pixel_avatar_data_url, "avatar"),
+      isRasterAvatar
+        ? uploadDataUrlToBucket("cat-avatars", input.pixel_avatar_data_url, "avatar")
+        : Promise.resolve(input.pixel_avatar_data_url),
       input.original_image_data_url
         ? uploadDataUrlToBucket(
             "cat-photos",

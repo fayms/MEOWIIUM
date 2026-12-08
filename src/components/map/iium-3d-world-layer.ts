@@ -1279,6 +1279,56 @@ export function createIium3DWorldLayer(
     });
   };
 
+  let disposed = false;
+
+  const disposeMaterial = (
+    material: THREE.Material,
+    disposedMaterials: Set<THREE.Material>,
+    disposedTextures: Set<THREE.Texture>
+  ) => {
+    if (disposedMaterials.has(material)) return;
+    disposedMaterials.add(material);
+
+    for (const value of Object.values(material)) {
+      if (value instanceof THREE.Texture && !disposedTextures.has(value)) {
+        disposedTextures.add(value);
+        value.dispose();
+      }
+    }
+    material.dispose();
+  };
+
+  const disposeObject3D = (root: THREE.Object3D) => {
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    const disposedMaterials = new Set<THREE.Material>();
+    const disposedTextures = new Set<THREE.Texture>();
+
+    root.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) {
+        obj.dispose();
+      }
+      if (
+        (obj as THREE.Mesh).isMesh ||
+        (obj as THREE.Line).isLine ||
+        (obj as THREE.Points).isPoints
+      ) {
+        const renderable = obj as THREE.Mesh;
+        if (renderable.geometry && !disposedGeometries.has(renderable.geometry)) {
+          disposedGeometries.add(renderable.geometry);
+          renderable.geometry.dispose();
+        }
+        if (renderable.material) {
+          const mats = Array.isArray(renderable.material)
+            ? renderable.material
+            : [renderable.material];
+          for (const mat of mats) {
+            disposeMaterial(mat, disposedMaterials, disposedTextures);
+          }
+        }
+      }
+    });
+  };
+
   // Load sculpted Blender .glb landmarks + cloned Mahallah residential quads
   const loadBlenderLandmarks = () => {
     const loader = new GLTFLoader();
@@ -1286,6 +1336,10 @@ export function createIium3DWorldLayer(
       loader.load(
         spec.url,
         (gltf) => {
+          if (disposed) {
+            disposeObject3D(gltf.scene);
+            return;
+          }
           const model = gltf.scene;
           enhanceLandmarkShaders(model);
           const pos = toLocal(spec.lng, spec.lat, 0.2);
@@ -1313,7 +1367,9 @@ export function createIium3DWorldLayer(
         },
         undefined,
         (err) => {
-          console.warn(`Failed to load Blender landmark ${spec.id}:`, err);
+          if (!disposed) {
+            console.warn(`Failed to load Blender landmark ${spec.id}:`, err);
+          }
         }
       );
     }
@@ -1322,6 +1378,10 @@ export function createIium3DWorldLayer(
     loader.load(
       "/models/mahallah-quad.glb",
       (gltf) => {
+        if (disposed) {
+          disposeObject3D(gltf.scene);
+          return;
+        }
         enhanceLandmarkShaders(gltf.scene);
         for (const mq of MAHALLAH_QUADS) {
           const clone = gltf.scene.clone(true);
@@ -1336,7 +1396,9 @@ export function createIium3DWorldLayer(
       },
       undefined,
       (err) => {
-        console.warn("Failed to load mahallah-quad.glb:", err);
+        if (!disposed) {
+          console.warn("Failed to load mahallah-quad.glb:", err);
+        }
       }
     );
   };
@@ -1427,6 +1489,14 @@ export function createIium3DWorldLayer(
     },
 
     onRemove() {
+      disposed = true;
+      disposeObject3D(scene);
+      contactShadowMat.dispose();
+      scene.clear();
+      vehicles.length = 0;
+      walkers.length = 0;
+      terrainBoundItems.length = 0;
+      renderer?.renderLists?.dispose();
       renderer?.dispose();
       renderer = null;
       mapInstance = null;

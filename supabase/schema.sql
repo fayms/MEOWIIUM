@@ -15,7 +15,11 @@ create table if not exists public.checkpoints (
   food_status text not null default 'stocked' check (food_status in ('stocked', 'low', 'needs_refill')),
   last_fed_at timestamptz not null default now(),
   last_fed_by text not null default 'IIUM Cat Club',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint chk_checkpoints_lat check (lat between -90 and 90),
+  constraint chk_checkpoints_lng check (lng between -180 and 180),
+  constraint chk_checkpoints_name_len check (char_length(trim(name)) between 1 and 120),
+  constraint chk_checkpoints_desc_len check (char_length(description) <= 2000)
 );
 
 -- 2. Campus Cats linked to Checkpoints
@@ -37,7 +41,9 @@ create table if not exists public.cats (
   status text not null default 'campus_resident' check (status in ('campus_resident', 'missing', 'for_adoption', 'adopted')),
   spotter_name text not null default 'IIUM Student',
   last_seen_at timestamptz not null default now(),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint chk_cats_name_len check (char_length(trim(name)) between 1 and 80),
+  constraint chk_cats_health_notes_len check (char_length(health_notes) <= 2000)
 );
 
 -- 3. Community Announcements (Missing, New Cat, Adoption, Care Alert)
@@ -53,7 +59,9 @@ create table if not exists public.announcements (
   contact_info text not null default '',
   author_name text not null default 'IIUM Student',
   status text not null default 'active' check (status in ('active', 'resolved')),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint chk_announcements_title_len check (char_length(trim(title)) between 1 and 150),
+  constraint chk_announcements_desc_len check (char_length(description) <= 3000)
 );
 
 -- 4. Feeding Logs (tracks recent checkpoint refills)
@@ -74,8 +82,9 @@ create index if not exists idx_announcements_checkpoint on public.announcements(
 create index if not exists idx_announcements_type_status on public.announcements(type, status);
 create index if not exists idx_feeding_logs_checkpoint on public.feeding_logs(checkpoint_id);
 
--- Explicit Data API grants + Row Level Security
-grant select, update on public.checkpoints to anon;
+-- Explicit Data API grants (column-level UPDATE lockdown for anon on checkpoints)
+grant select on public.checkpoints to anon;
+grant update (food_status, last_fed_at, last_fed_by) on public.checkpoints to anon;
 grant select, insert, update, delete on public.checkpoints to authenticated;
 grant select, insert, update on public.cats to anon, authenticated;
 grant select, insert, update on public.announcements to anon, authenticated;
@@ -96,16 +105,22 @@ create policy "Admin insert checkpoints"
   to authenticated
   with check (
     (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
-    and char_length(trim(name)) > 0
+    and char_length(trim(name)) between 1 and 120
     and lat between -90 and 90
     and lng between -180 and 180
   );
 
-create policy "Community update checkpoints"
+create policy "Admin full update checkpoints"
+  on public.checkpoints for update
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+create policy "Community update checkpoint feeding status"
   on public.checkpoints for update
   to anon, authenticated
   using (true)
-  with check (char_length(trim(name)) > 0);
+  with check (food_status in ('stocked', 'low', 'needs_refill'));
 
 create policy "Admin delete checkpoints"
   on public.checkpoints for delete
@@ -120,13 +135,13 @@ create policy "Public read cats"
 create policy "Community insert cats"
   on public.cats for insert
   to anon, authenticated
-  with check (char_length(trim(name)) > 0 and friendliness between 1 and 5);
+  with check (char_length(trim(name)) between 1 and 80 and friendliness between 1 and 5);
 
 create policy "Community update cats"
   on public.cats for update
   to anon, authenticated
   using (true)
-  with check (char_length(trim(name)) > 0);
+  with check (char_length(trim(name)) between 1 and 80);
 
 create policy "Public read announcements"
   on public.announcements for select
@@ -136,13 +151,13 @@ create policy "Public read announcements"
 create policy "Community insert announcements"
   on public.announcements for insert
   to anon, authenticated
-  with check (char_length(trim(title)) > 0 and char_length(trim(description)) > 0);
+  with check (char_length(trim(title)) between 1 and 150 and char_length(trim(description)) > 0);
 
 create policy "Community update announcements"
   on public.announcements for update
   to anon, authenticated
   using (true)
-  with check (char_length(trim(title)) > 0);
+  with check (char_length(trim(title)) between 1 and 150);
 
 create policy "Public read feeding_logs"
   on public.feeding_logs for select
@@ -154,12 +169,44 @@ create policy "Community insert feeding_logs"
   to anon, authenticated
   with check (char_length(trim(fed_by)) > 0);
 
+-- Automatic Feeding Log Trigger (keeps checkpoint feeding status in sync server-side)
+create or replace function public.sync_checkpoint_on_feeding_log()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.checkpoints
+  set
+    food_status = 'stocked',
+    last_fed_at = new.created_at,
+    last_fed_by = new.fed_by
+  where id = new.checkpoint_id;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.sync_checkpoint_on_feeding_log() from public, anon, authenticated;
+
+drop trigger if exists trg_sync_checkpoint_on_feeding_log on public.feeding_logs;
+
+create trigger trg_sync_checkpoint_on_feeding_log
+  after insert on public.feeding_logs
+  for each row
+  execute function public.sync_checkpoint_on_feeding_log();
+
 -- Storage Buckets for Original Cat Photos & Pixel Avatars
+-- SVG uploads are disallowed in cat-avatars to prevent Stored SVG XSS;
+-- local preset sprites are served statically from /public/sprites/*.svg.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
   ('cat-photos', 'cat-photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp']),
-  ('cat-avatars', 'cat-avatars', true, 1048576, array['image/png', 'image/svg+xml', 'image/webp'])
-on conflict (id) do nothing;
+  ('cat-avatars', 'cat-avatars', true, 1048576, array['image/png', 'image/webp'])
+on conflict (id) do update
+  set allowed_mime_types = excluded.allowed_mime_types,
+      file_size_limit = excluded.file_size_limit;
 
 create policy "Public read cat-photos"
   on storage.objects for select

@@ -320,6 +320,10 @@ export function NewAnnouncementDialog({
               Upload
             </Button>
           </div>
+          <p className="-mt-2 px-1 text-[11px] leading-snug text-muted-foreground">
+            By uploading a photo, you confirm you hold the rights to share it and
+            license it for public display and pixelation on MEOWIIUM.
+          </p>
 
           <div className="space-y-1.5">
             <Label htmlFor="ann-desc">Details *</Label>

@@ -18,10 +18,9 @@ import type { Announcement, Cat, Checkpoint } from "@/types/database";
 import { IIUM_CENTER } from "@/lib/seed-data";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  createIium3DWorldLayer,
-  type Iium3DWorldController,
-  type LivingQualityMode,
+import type {
+  Iium3DWorldController,
+  LivingQualityMode,
 } from "./iium-3d-world-layer";
 
 export type MapStyleKey = "immersive" | "liberty" | "positron" | "satellite";
@@ -496,10 +495,31 @@ export function IiumCatMap({
   const livingQualityRef = useRef(livingQuality);
   const show3DBuildingsRef = useRef(show3DBuildings);
   const showTerrainRef = useRef(showTerrain);
+  const unmountedRef = useRef(false);
+  const attachEpochRef = useRef(0);
 
-  const attach3DWorld = (map: maplibregl.Map) => {
-    if (mapStyleRef.current === "satellite") return;
-    if (!map.getLayer("iium-3d-living-world")) {
+  const attach3DWorld = async (map: maplibregl.Map) => {
+    if (mapStyleRef.current === "satellite" || unmountedRef.current) return;
+    if (map.getLayer("iium-3d-living-world")) {
+      world3DRef.current?.setAtmosphere(atmosphereRef.current);
+      world3DRef.current?.setQuality(livingQualityRef.current);
+      world3DRef.current?.setVisible(show3DBuildingsRef.current);
+      return;
+    }
+
+    const epoch = ++attachEpochRef.current;
+    try {
+      const { createIium3DWorldLayer } = await import("./iium-3d-world-layer");
+      if (
+        unmountedRef.current ||
+        attachEpochRef.current !== epoch ||
+        mapRef.current !== map ||
+        (mapStyleRef.current as MapStyleKey) === "satellite" ||
+        map.getLayer("iium-3d-living-world")
+      ) {
+        return;
+      }
+
       const controller = createIium3DWorldLayer(
         atmosphereRef.current,
         livingQualityRef.current
@@ -507,10 +527,10 @@ export function IiumCatMap({
       controller.setVisible(show3DBuildingsRef.current);
       world3DRef.current = controller;
       map.addLayer(controller.layer);
-    } else {
-      world3DRef.current?.setAtmosphere(atmosphereRef.current);
-      world3DRef.current?.setQuality(livingQualityRef.current);
-      world3DRef.current?.setVisible(show3DBuildingsRef.current);
+    } catch (err) {
+      if (!unmountedRef.current) {
+        console.warn("Failed to dynamically load 3D world layer:", err);
+      }
     }
   };
 
@@ -614,6 +634,8 @@ export function IiumCatMap({
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
+    unmountedRef.current = false;
+    const markers = markersRef.current;
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLES.immersive.style,
@@ -624,6 +646,7 @@ export function IiumCatMap({
       minZoom: 13.5,
       maxZoom: 19.2,
       maxPitch: 68,
+      attributionControl: false,
       maxBounds: [
         [101.716, 3.236],
         [101.754, 3.269],
@@ -635,7 +658,7 @@ export function IiumCatMap({
       "bottom-right"
     );
 
-    map.on("load", () => {
+    const handleLoad = () => {
       applyImmersiveStyle(
         map,
         mapStyleRef.current === "immersive",
@@ -643,11 +666,11 @@ export function IiumCatMap({
         show3DBuildingsRef.current,
         showTerrainRef.current
       );
-      attach3DWorld(map);
+      void attach3DWorld(map);
       setMapReady(true);
-    });
+    };
 
-    map.on("style.load", () => {
+    const handleStyleLoad = () => {
       applyImmersiveStyle(
         map,
         mapStyleRef.current === "immersive",
@@ -655,27 +678,46 @@ export function IiumCatMap({
         show3DBuildingsRef.current,
         showTerrainRef.current
       );
-      attach3DWorld(map);
-    });
+      void attach3DWorld(map);
+    };
 
-    map.on("idle", () => {
+    const handleIdle = () => {
       world3DRef.current?.syncTerrain();
-    });
+    };
 
-    map.on("click", (e) => {
+    const handleClick = (e: maplibregl.MapMouseEvent) => {
       if (isPlacingRef.current) {
         onMapClickRef.current({
           lat: Number(e.lngLat.lat.toFixed(6)),
           lng: Number(e.lngLat.lng.toFixed(6)),
         });
       }
-    });
+    };
+
+    map.on("load", handleLoad);
+    map.on("style.load", handleStyleLoad);
+    map.on("idle", handleIdle);
+    map.on("click", handleClick);
 
     mapRef.current = map;
 
     return () => {
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current.clear();
+      unmountedRef.current = true;
+      attachEpochRef.current += 1;
+      map.off("load", handleLoad);
+      map.off("style.load", handleStyleLoad);
+      map.off("idle", handleIdle);
+      map.off("click", handleClick);
+      try {
+        if (map.getLayer("iium-3d-living-world")) {
+          map.removeLayer("iium-3d-living-world");
+        }
+      } catch {
+        // Ignore if style was already torn down
+      }
+      world3DRef.current = null;
+      markers.forEach((m) => m.remove());
+      markers.clear();
       map.remove();
       mapRef.current = null;
     };
@@ -1006,6 +1048,37 @@ export function IiumCatMap({
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Visible, Non-Obscured OpenStreetMap ODbL & Tile Attribution Badge */}
+      <div
+        role="contentinfo"
+        aria-label="Map data attribution"
+        className="pointer-events-auto absolute bottom-1.5 right-2 z-10 flex items-center gap-1.5 rounded-full border border-border/80 bg-white/92 px-2.5 py-0.5 text-[10px] font-medium text-[#334155] shadow-xs backdrop-blur-md"
+      >
+        <a
+          href="https://www.openstreetmap.org/copyright"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="font-semibold text-[#0f766e] hover:underline"
+        >
+          © OpenStreetMap contributors
+        </a>
+        <span aria-hidden="true" className="text-muted-foreground/60">·</span>
+        <a
+          href="https://openfreemap.org"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="hover:underline"
+        >
+          OpenFreeMap
+        </a>
+        {mapStyle === "satellite" && (
+          <>
+            <span aria-hidden="true" className="text-muted-foreground/60">·</span>
+            <span>Imagery © Esri</span>
+          </>
+        )}
       </div>
     </div>
   );

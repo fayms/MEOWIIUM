@@ -1,24 +1,24 @@
-# MeowIIUM — Interactive IIUM Campus Cat Map
+# MeowIIUM — Interactive 3D IIUM Campus Cat Map
 
-An interactive campus cat atlas for **International Islamic University Malaysia (IIUM Gombak)** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4**, **shadcn/ui**, **MapLibre GL JS + OpenFreeMap**, and **Supabase**.
+An interactive 3D campus cat and feeding station atlas for **International Islamic University Malaysia (IIUM Gombak)** built with **Next.js (App Router)**, **TypeScript**, **Tailwind CSS v4**, **shadcn/ui**, **MapLibre GL JS + Three.js + OpenFreeMap**, and **Supabase**.
+
+![IIUM Gombak Campus Reference](docs/preview.png)
 
 ## Features
 
-- **Interactive IIUM Gombak Map (MapLibre GL JS + OpenFreeMap)**
-  - Pre-mapped with 12 real IIUM Gombak checkpoints (SHAS Mosque, Dar al-Hikmah Library, KICT Wakaf, KOE Canteen, AHAS KIRKHS / HS Cafe, KENMS Atrium, KAED Breezeway, ICC Plaza, Mahallah Ali, Mahallah Aminah, Mahallah Faruq, and AIKOL Foyer).
-  - Switch between **Liberty 3D**, **Bright**, and **Minimal** OpenFreeMap styles with zero API keys required.
-  - Drop custom feeding checkpoints anywhere on campus with **Pin Spot**.
-  - Live feeding bowl status (`Stocked`, `Running Low`, `Needs Refill`) with quick one-click feeding check-ins.
+- **Interactive 3D IIUM Gombak Atlas (MapLibre GL JS + Three.js + OpenFreeMap)**
+  - Pre-mapped with IIUM Gombak cat feeding checkpoints (SHAS Mosque, Dar al-Hikmah Library, KICT Wakaf, KOE Canteen, AHAS KIRKHS / HS Cafe, KENMS Atrium, KAED Breezeway, ICC Plaza, Mahallah Ali, Mahallah Aminah, Mahallah Faruq, and AIKOL Foyer).
+  - Custom sculpted 3D `.glb` campus landmarks (SHAS Mosque, Iqra' Monument, Rectory Stairs, Fountain, Main Gate, Stadium, Kulliyyahs, and Mahallah quads) rendered via a code-split Three.js custom WebGL layer with 3D Gombak valley terrain and Daylight / Golden Hour / Night atmosphere modes.
+  - Switch between **Immersive 3D**, **Liberty 3D**, **Minimal**, and **Satellite** styles.
+  - Admin-gated checkpoint creation & deletion via Supabase Auth (`app_metadata.role = "admin"`), with open community feeding check-ins (`Mark Fed & Stocked` / `Needs Refill`).
 - **Upload Cat Photo → Pixel-Art Avatar Studio + Cat Inquiry**
-  - Upload any cat photo and convert it client-side into a crisp **16×16**, **24×24**, or **32×32** pixelated RPG avatar.
-  - Choose from adaptive **Auto Fur**, **Cozy Campus**, **Pastel**, **GameBoy**, or **Crisp** palettes, portrait frames, and face zoom/pan framing.
+  - Upload any cat photo and convert it client-side into a crisp **16×16**, **24×24**, or **32×32** pixelated RPG avatar with adaptive palettes, frames, and face zoom/pan framing.
   - Inquire full cat details: name, checkpoint, coat pattern, gender, age group, TNR ear-tip status, friendliness rating, personality traits, favorite food, and health notes.
-- **Community Announcements Board**
-  - Post and filter **Missing Cat**, **New Cat**, **Up for Adoption**, and **Care / Refill Alert** notices.
-  - Link announcements to existing cat profiles & checkpoints, jump directly to checkpoints on the map, and mark alerts as Found / Adopted / Resolved.
-- **Supabase Database & Storage (with Automatic Demo Fallback)**
-  - Works immediately out of the box in **Local Demo Mode** (`localStorage`).
-  - Automatically switches to live **Supabase Postgres + Storage** as soon as `.env.local` is configured.
+- **Community Announcements Board (Radar)**
+  - Post and filter **Missing Cat**, **New Cat**, **Up for Adoption**, and **Care / Refill Alert** notices, jump straight to checkpoints on the map, and mark notices as Found / Adopted / Resolved.
+- **Hardened Supabase Backend (with Automatic Demo Fallback)**
+  - Works out of the box in **Local Demo Mode** (`localStorage`) and switches seamlessly to live **Supabase Postgres + Storage** when `.env.local` is configured.
+  - Includes table-level CHECK constraints, column-level `UPDATE` restrictions on `checkpoints`, a `SECURITY DEFINER` feeding log trigger (`sync_checkpoint_on_feeding_log`), raster-only MIME restrictions on `cat-avatars` (`image/png`, `image/webp`) to prevent Stored SVG XSS, and strict HTTP security headers in `next.config.ts`.
 
 ## Getting Started
 
@@ -34,11 +34,20 @@ An interactive campus cat atlas for **International Islamic University Malaysia 
 
 ## Connecting Supabase
 
-1. Open your Supabase project's **SQL Editor** and run `supabase/schema.sql`.
-2. (Optional) Run `supabase/seed.sql` to populate the 12 IIUM Gombak checkpoints.
+1. Open your Supabase project's **SQL Editor** and run `supabase/schema.sql` (or apply `supabase/admin-migration.sql` and `supabase/hardening-migration.sql` on an existing database).
+2. (Optional) Run `supabase/seed.sql` to populate the starter IIUM Gombak checkpoints.
 3. Copy `.env.local.example` to `.env.local` and fill in your credentials:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
    ```
-4. Restart `npm run dev`. The status badge in the top-right header will switch to **Supabase**.
+4. Restart `npm run dev`. The status pill in the top-right header will switch to **Live DB**.
+
+## Credits & Licenses
+
+- **Source Code:** Licensed under the [MIT License](LICENSE).
+- **Map Data & Campus Geometries:** Map data, roads, rivers, lakes, tree polygons, and building footprints used in `src/lib/iium-osm-geometries.ts` and the interactive basemap are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/).
+- **Vector Tiles & Imagery:** Vector map tiles provided by [OpenFreeMap](https://openfreemap.org); optional satellite imagery © Esri, Maxar, Earthstar Geographics; elevation terrain tiles via AWS Open Data Terrarium.
+- **3D IIUM Landmark Models (`public/models/*.glb`):** Original procedural 3D architectural models generated by the project's custom Blender/Python scripts in `scripts/build_iium_landmarks.py`, `scripts/build_iium_landmarks_batch2.py`, and `scripts/build_iium_sports.py`.
+- **Pixel-Art Cat Sprites (`public/sprites/*.svg`):** Original 16×16 handcrafted cat coat sprites created specifically for MEOWIIUM.
+- **User-Uploaded Photos:** Remain the property of their respective uploaders, licensed for public display and pixel-avatar generation within MEOWIIUM upon submission.

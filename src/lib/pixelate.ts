@@ -1,8 +1,4 @@
-import type {
-  PixelFrame,
-  PixelPalette,
-  PixelateOptions,
-} from "@/types/database";
+import type { PixelFrame, PixelateOptions } from "@/types/database";
 
 type RGB = [number, number, number];
 

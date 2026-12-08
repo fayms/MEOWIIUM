@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import type { User } from "@supabase/supabase-js";
 import {
   AlertTriangle,
@@ -20,7 +21,6 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { IiumCatMap } from "@/components/map/iium-cat-map";
 import { CheckpointDrawer } from "@/components/checkpoints/checkpoint-drawer";
 import { AddCheckpointDialog } from "@/components/checkpoints/add-checkpoint-dialog";
 import { AddCatDialog } from "@/components/cats/add-cat-dialog";
@@ -58,6 +58,23 @@ import type {
   NewCheckpointInput,
 } from "@/types/database";
 import { cn, formatTimeAgo } from "@/lib/utils";
+
+const IiumCatMap = dynamic(
+  () => import("@/components/map/iium-cat-map").then((mod) => mod.IiumCatMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-full w-full items-center justify-center bg-[#eef2e8]">
+        <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3 shadow-lg">
+          <span className="size-3 animate-ping rounded-full bg-primary" />
+          <span className="text-sm font-bold text-foreground">
+            Loading IIUM Gombak 3D Atlas...
+          </span>
+        </div>
+      </div>
+    ),
+  }
+);
 
 const BRAND_SPRITE = createPixelCatSprite("oyen");
 const MEOWDEX_STORAGE_KEY = "meow_iium_discovered_cats_v1";

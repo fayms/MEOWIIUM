@@ -315,6 +315,10 @@ export function AddCatDialog({
                 {isUsingUploadedPhoto ? "Change Cat Photo" : "Upload Cat Photo"}
               </Button>
             </div>
+            <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
+              By uploading a photo, you confirm you have the right to share it and
+              license it for public display and pixel-avatar generation on MEOWIIUM.
+            </p>
 
             <div className="grid gap-4 md:grid-cols-[220px_1fr]">
               {/* Live Pixel Avatar Preview Box */}
