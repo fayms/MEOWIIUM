@@ -111,10 +111,11 @@ export function AdminAuthDialog({
               {isAdmin ? "Admin Active" : "Community Mode"}
             </Badge>
           </div>
-          <DialogTitle>Admin Checkpoint Access</DialogTitle>
+          <DialogTitle>Admin Moderation &amp; Map Access</DialogTitle>
           <DialogDescription>
-            Only admins can add or delete campus checkpoints. All community
-            members can still add cats, post announcements, and log feedings.
+            Admins can add, move, or delete campus checkpoints and edit or
+            delete cats and gallery photos. Community members can register
+            cats, upload gallery photos, post announcements, and log feedings.
           </DialogDescription>
         </DialogHeader>
 
@@ -122,8 +123,8 @@ export function AdminAuthDialog({
           <div className="space-y-3 text-xs">
             <div className="rounded-xl border border-border bg-card p-3.5 text-muted-foreground">
               You are running in <strong>Local Demo Mode</strong> (no Supabase
-              project connected). Toggle demo admin access below to test adding
-              and deleting checkpoints locally.
+              project connected). Toggle demo admin access below to test moving,
+              adding, and deleting checkpoints or editing/deleting cats locally.
             </div>
             <div className="flex justify-end gap-2">
               <Button

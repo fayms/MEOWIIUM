@@ -4,11 +4,13 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import {
   Building2,
+  Check,
   Compass,
   Layers,
   MapPinPlus,
   Moon,
   Mountain,
+  Move,
   Sparkles,
   Sun,
   Sunset,
@@ -452,6 +454,12 @@ interface IiumCatMapProps {
   isPlacingCheckpoint: boolean;
   onCancelPlacing: () => void;
   onMapClickForNewCheckpoint: (coords: { lat: number; lng: number }) => void;
+  movingCheckpoint?: Checkpoint | null;
+  moveDraftCoords?: { lat: number; lng: number } | null;
+  isSavingMove?: boolean;
+  onUpdateMoveCoords?: (coords: { lat: number; lng: number }) => void;
+  onConfirmMoveCheckpoint?: () => void;
+  onCancelMoveCheckpoint?: () => void;
   flyToTarget: { lng: number; lat: number; ts: number } | null;
   discoveredCatIds?: Set<string>;
 }
@@ -465,14 +473,23 @@ export function IiumCatMap({
   isPlacingCheckpoint,
   onCancelPlacing,
   onMapClickForNewCheckpoint,
+  movingCheckpoint = null,
+  moveDraftCoords = null,
+  isSavingMove = false,
+  onUpdateMoveCoords,
+  onConfirmMoveCheckpoint,
+  onCancelMoveCheckpoint,
   flyToTarget,
 }: IiumCatMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const world3DRef = useRef<Iium3DWorldController | null>(null);
   const markersRef = useRef<Map<string, maplibregl.Marker>>(new Map());
+  const moveMarkerRef = useRef<maplibregl.Marker | null>(null);
   const isPlacingRef = useRef(isPlacingCheckpoint);
+  const isMovingRef = useRef(Boolean(movingCheckpoint));
   const onMapClickRef = useRef(onMapClickForNewCheckpoint);
+  const onUpdateMoveCoordsRef = useRef(onUpdateMoveCoords);
   const onSelectRef = useRef(onSelectCheckpoint);
 
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("immersive");
@@ -591,8 +608,16 @@ export function IiumCatMap({
   }, [isPlacingCheckpoint]);
 
   useEffect(() => {
+    isMovingRef.current = Boolean(movingCheckpoint);
+  }, [movingCheckpoint]);
+
+  useEffect(() => {
     onMapClickRef.current = onMapClickForNewCheckpoint;
   }, [onMapClickForNewCheckpoint]);
+
+  useEffect(() => {
+    onUpdateMoveCoordsRef.current = onUpdateMoveCoords;
+  }, [onUpdateMoveCoords]);
 
   useEffect(() => {
     onSelectRef.current = onSelectCheckpoint;
@@ -687,11 +712,16 @@ export function IiumCatMap({
     };
 
     const handleClick = (e: maplibregl.MapMouseEvent) => {
+      const coords = {
+        lat: Number(e.lngLat.lat.toFixed(6)),
+        lng: Number(e.lngLat.lng.toFixed(6)),
+      };
+      if (isMovingRef.current) {
+        onUpdateMoveCoordsRef.current?.(coords);
+        return;
+      }
       if (isPlacingRef.current) {
-        onMapClickRef.current({
-          lat: Number(e.lngLat.lat.toFixed(6)),
-          lng: Number(e.lngLat.lng.toFixed(6)),
-        });
+        onMapClickRef.current(coords);
       }
     };
 
@@ -717,6 +747,8 @@ export function IiumCatMap({
         // Ignore if style was already torn down
       }
       world3DRef.current = null;
+      moveMarkerRef.current?.remove();
+      moveMarkerRef.current = null;
       markers.forEach((m) => m.remove());
       markers.clear();
       map.remove();
@@ -724,12 +756,61 @@ export function IiumCatMap({
     };
   }, []);
 
-  // Update cursor when placing a new checkpoint
+  // Update cursor when placing or relocating a checkpoint
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    map.getCanvas().style.cursor = isPlacingCheckpoint ? "crosshair" : "";
-  }, [isPlacingCheckpoint]);
+    map.getCanvas().style.cursor =
+      isPlacingCheckpoint || movingCheckpoint ? "crosshair" : "";
+  }, [isPlacingCheckpoint, movingCheckpoint]);
+
+  // Draggable preview pin during Admin Checkpoint Relocation
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !movingCheckpoint || !moveDraftCoords) {
+      moveMarkerRef.current?.remove();
+      moveMarkerRef.current = null;
+      return;
+    }
+
+    if (moveMarkerRef.current) {
+      moveMarkerRef.current.setLngLat([
+        moveDraftCoords.lng,
+        moveDraftCoords.lat,
+      ]);
+      return;
+    }
+
+    const previewEl = document.createElement("div");
+    previewEl.className = "flex flex-col items-center cursor-grab active:cursor-grabbing";
+    previewEl.innerHTML = `
+      <span class="mb-1 rounded-full bg-[#0f766e] px-2.5 py-0.5 text-[10px] font-black text-white shadow-lg">
+        Drag or Click Map
+      </span>
+      <div class="flex h-10 w-10 items-center justify-center rounded-full border-[3px] border-white bg-[#10b981] text-white shadow-[0_8px_20px_rgba(15,118,110,0.5)] animate-bounce">
+        📍
+      </div>
+      <span class="mt-0.5 h-3 w-3 rounded-full bg-[#0f766e]/40 ring-4 ring-[#10b981]/30"></span>
+    `;
+
+    const marker = new maplibregl.Marker({
+      element: previewEl,
+      anchor: "bottom",
+      draggable: true,
+    })
+      .setLngLat([moveDraftCoords.lng, moveDraftCoords.lat])
+      .addTo(map);
+
+    marker.on("dragend", () => {
+      const pos = marker.getLngLat();
+      onUpdateMoveCoordsRef.current?.({
+        lat: Number(pos.lat.toFixed(6)),
+        lng: Number(pos.lng.toFixed(6)),
+      });
+    });
+
+    moveMarkerRef.current = marker;
+  }, [movingCheckpoint, moveDraftCoords]);
 
   // Switch map style cleanly
   const handleChangeStyle = (next: MapStyleKey) => {
@@ -783,6 +864,7 @@ export function IiumCatMap({
       const cpCats = stat?.cats ?? [];
       const leadCat = cpCats[0];
       const isSelected = cp.id === selectedCheckpointId;
+      const isRelocatingThis = movingCheckpoint?.id === cp.id;
       const isMissing = Boolean(stat?.hasMissing);
       const needsRefill = cp.food_status === "needs_refill";
       const isLow = cp.food_status === "low";
@@ -807,8 +889,10 @@ export function IiumCatMap({
 
       const el = document.createElement("button");
       el.type = "button";
-      el.className =
-        "iium-marker-btn group relative flex flex-col items-center focus:outline-none cursor-pointer";
+      el.className = cn(
+        "iium-marker-btn group relative flex flex-col items-center focus:outline-none cursor-pointer transition-opacity",
+        isRelocatingThis && "opacity-40 pointer-events-none"
+      );
       el.setAttribute("aria-label", `${cp.name} — ${cpCats.length} cats`);
 
       const shortName = cp.name
@@ -863,7 +947,7 @@ export function IiumCatMap({
       `;
 
       el.addEventListener("click", (evt) => {
-        if (isPlacingRef.current) return;
+        if (isPlacingRef.current || isMovingRef.current) return;
         evt.stopPropagation();
         onSelectRef.current(cp.id);
       });
@@ -877,7 +961,13 @@ export function IiumCatMap({
 
       markersRef.current.set(cp.id, marker);
     }
-  }, [checkpoints, checkpointStats, selectedCheckpointId, mapReady]);
+  }, [
+    checkpoints,
+    checkpointStats,
+    selectedCheckpointId,
+    movingCheckpoint?.id,
+    mapReady,
+  ]);
 
   const handleToggle3DBuildings = () => {
     const next = !show3DBuildings;
@@ -919,12 +1009,12 @@ export function IiumCatMap({
       )}
 
       {/* Drop Checkpoint Banner */}
-      {isPlacingCheckpoint && (
-        <div className="absolute left-1/2 top-20 z-20 flex -translate-x-1/2 items-center gap-3 rounded-2xl border-2 border-primary bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md">
-          <div className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      {isPlacingCheckpoint && !movingCheckpoint && (
+        <div className="absolute left-1/2 top-24 z-30 flex w-[calc(100%-1.5rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border-2 border-primary bg-card/95 px-4 py-2.5 shadow-xl backdrop-blur-md sm:top-20">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
             <MapPinPlus className="size-4" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-extrabold text-foreground">
               Pin a New IIUM Feeding Checkpoint
             </p>
@@ -936,11 +1026,55 @@ export function IiumCatMap({
             size="sm"
             variant="outline"
             onClick={onCancelPlacing}
-            className="ml-2 h-7 px-2.5 text-xs"
+            className="h-7 shrink-0 px-2.5 text-xs"
           >
             <X className="size-3.5" />
             Cancel
           </Button>
+        </div>
+      )}
+
+      {/* Admin Move Checkpoint Relocation Bar */}
+      {movingCheckpoint && moveDraftCoords && (
+        <div className="absolute left-1/2 top-24 z-30 flex w-[calc(100%-1.5rem)] max-w-lg -translate-x-1/2 flex-col gap-2.5 rounded-2xl border-2 border-[#0f766e] bg-card/97 p-3 shadow-2xl backdrop-blur-md sm:top-20">
+          <div className="flex items-start gap-2.5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#e6f5f2] text-[#0f766e]">
+              <Move className="size-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-extrabold text-foreground">
+                Click on the campus map to set new position for{" "}
+                <span className="text-[#0f766e]">{movingCheckpoint.name}</span>
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
+                Preview: {moveDraftCoords.lat.toFixed(6)},{" "}
+                {moveDraftCoords.lng.toFixed(6)} (or drag the green pin)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={isSavingMove}
+              onClick={onCancelMoveCheckpoint}
+              className="h-8 px-3 text-xs"
+            >
+              <X className="size-3.5" />
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSavingMove}
+              onClick={onConfirmMoveCheckpoint}
+              className="h-8 px-3 text-xs"
+            >
+              <Check className="size-3.5" />
+              {isSavingMove ? "Saving..." : "Save New Coordinates"}
+            </Button>
+          </div>
         </div>
       )}
 

@@ -29,9 +29,9 @@ import {
 } from "@/components/ui/select";
 import {
   compressOriginalImage,
-  pixelateImageToDataUrl,
   readFileAsDataUrl,
-} from "@/lib/pixelate";
+  validatePhotoFile,
+} from "@/lib/image-utils";
 import type {
   AnnouncementType,
   Cat,
@@ -109,7 +109,7 @@ export function NewAnnouncementDialog({
   const [contactInfo, setContactInfo] = useState("");
   const [authorName, setAuthorName] = useState("");
   const [uploadedPhoto, setUploadedPhoto] = useState<string | null>(null);
-  const [pixelPreview, setPixelPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -132,18 +132,15 @@ export function NewAnnouncementDialog({
   }, [open, initialType, initialCatId, initialCheckpointId, cats]);
 
   const handlePhotoUpload = async (file: File | undefined) => {
-    if (!file || !file.type.startsWith("image/")) return;
+    if (!file) return;
+    const validationError = validatePhotoFile(file);
+    if (validationError) {
+      setPhotoError(validationError);
+      return;
+    }
+    setPhotoError(null);
     const raw = await readFileAsDataUrl(file);
     setUploadedPhoto(raw);
-    const pix = await pixelateImageToDataUrl(raw, {
-      resolution: 24,
-      palette: "auto",
-      frame: type === "missing" ? "terracotta" : "iium-teal",
-      zoom: 1.1,
-      offsetX: 0,
-      offsetY: 0,
-    });
-    setPixelPreview(pix);
   };
 
   const selectedCat = catId !== "none" ? cats.find((c) => c.id === catId) : null;
@@ -164,8 +161,7 @@ export function NewAnnouncementDialog({
         cat_id: catId !== "none" ? catId : null,
         checkpoint_id: checkpointId !== "none" ? checkpointId : null,
         image_data_url: compressed,
-        pixel_avatar_data_url:
-          pixelPreview || selectedCat?.pixel_avatar_url || null,
+        pixel_avatar_data_url: selectedCat?.pixel_avatar_url || null,
         contact_info: contactInfo.trim() || "IIUM Cat Club",
         author_name: authorName.trim() || "IIUM Student",
       });
@@ -174,7 +170,7 @@ export function NewAnnouncementDialog({
       setDescription("");
       setContactInfo("");
       setUploadedPhoto(null);
-      setPixelPreview(null);
+      setPhotoError(null);
       onOpenChange(false);
     } finally {
       setIsSubmitting(false);
@@ -283,19 +279,25 @@ export function NewAnnouncementDialog({
             </div>
           </div>
 
-          {/* Optional Photo Upload (auto-pixelates avatar thumbnail too) */}
+          {/* Optional Photo Upload */}
           <div className="flex items-center gap-3 rounded-xl border border-dashed border-border bg-card p-3">
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={(e) => handlePhotoUpload(e.target.files?.[0])}
             />
-            {pixelPreview || selectedCat?.pixel_avatar_url ? (
+            {uploadedPhoto ? (
               <img
-                src={pixelPreview || selectedCat?.pixel_avatar_url || ""}
-                alt="Announcement pixel preview"
+                src={uploadedPhoto}
+                alt="Announcement photo preview"
+                className="h-14 w-14 shrink-0 rounded-xl border border-border bg-[#faf7f2] object-cover"
+              />
+            ) : selectedCat?.pixel_avatar_url ? (
+              <img
+                src={selectedCat.pixel_avatar_url}
+                alt="Selected cat sprite"
                 className="pixelated h-14 w-14 shrink-0 rounded-xl border border-border bg-[#faf7f2]"
               />
             ) : (
@@ -305,10 +307,10 @@ export function NewAnnouncementDialog({
             )}
             <div className="flex-1 min-w-0">
               <p className="text-xs font-bold text-foreground">
-                Attach Cat Photo (Auto-Pixelated Badge)
+                Attach Cat Photo (Optional)
               </p>
               <p className="text-[11px] text-muted-foreground">
-                Optional — helps students recognize the cat immediately.
+                JPG, PNG, or WebP up to 5 MB — helps students recognize the cat immediately.
               </p>
             </div>
             <Button
@@ -320,9 +322,14 @@ export function NewAnnouncementDialog({
               Upload
             </Button>
           </div>
+          {photoError && (
+            <p className="-mt-2 px-1 text-[11px] font-bold text-destructive">
+              {photoError}
+            </p>
+          )}
           <p className="-mt-2 px-1 text-[11px] leading-snug text-muted-foreground">
             By uploading a photo, you confirm you hold the rights to share it and
-            license it for public display and pixelation on MEOWIIUM.
+            license it for public display on MEOWIIUM.
           </p>
 
           <div className="space-y-1.5">

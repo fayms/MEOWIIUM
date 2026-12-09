@@ -8,7 +8,7 @@ import {
   ImagePlus,
   Sparkles,
   Upload,
-  Wand2,
+  X,
 } from "lucide-react";
 import {
   Dialog,
@@ -30,12 +30,15 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import {
+  CAT_SPRITE_PRESETS,
+  type CatSpritePreset,
+} from "@/lib/cat-sprites";
+import {
   compressOriginalImage,
-  createPixelCatSprite,
-  pixelateImageToDataUrl,
   readFileAsDataUrl,
-  type PixelCatVariant,
-} from "@/lib/pixelate";
+  validatePhotoFile,
+} from "@/lib/image-utils";
+import { CatSpritePicker } from "@/components/cats/cat-sprite-picker";
 import type {
   CatAgeGroup,
   CatGender,
@@ -43,22 +46,23 @@ import type {
   Checkpoint,
   NeuteredStatus,
   NewCatInput,
-  PixelFrame,
-  PixelPalette,
-  PixelResolution,
-  PixelateOptions,
 } from "@/types/database";
 import { cn } from "@/lib/utils";
 
 const COAT_PRESETS = [
   "Ginger Tabby (Oyen)",
+  "Brown Tabby",
+  "Mackerel Tabby",
   "Tuxedo (Black & White)",
+  "Cow Cat (Black & White)",
   "Calico",
+  "Dilute Calico",
   "Black (Void)",
   "Silver Grey Tabby",
   "White Fluffy",
   "Tortoiseshell",
   "Siamese Point",
+  "Siamese / Ragdoll Point",
   "Ginger & White Bicolor",
   "Cream / Sandy",
 ];
@@ -77,14 +81,8 @@ const PERSONALITY_OPTIONS = [
   "Spicy",
 ];
 
-const SAMPLE_SPRITES: { key: PixelCatVariant; label: string; coat: string }[] = [
-  { key: "oyen", label: "Oyen", coat: "Ginger Tabby (Oyen)" },
-  { key: "tuxedo", label: "Tuxedo", coat: "Tuxedo (Black & White)" },
-  { key: "calico", label: "Calico", coat: "Calico" },
-  { key: "void", label: "Void", coat: "Black (Void)" },
-  { key: "siamese", label: "Siamese", coat: "Siamese Point" },
-  { key: "white_fluff", label: "White", coat: "White Fluffy" },
-];
+const DEFAULT_PRESET: CatSpritePreset =
+  CAT_SPRITE_PRESETS.find((p) => p.id === "oyen") ?? CAT_SPRITE_PRESETS[0];
 
 interface AddCatDialogProps {
   open: boolean;
@@ -106,28 +104,16 @@ export function AddCatDialog({
 }: AddCatDialogProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Uploaded photo & Pixelator state
+  const [selectedSprite, setSelectedSprite] =
+    useState<CatSpritePreset>(DEFAULT_PRESET);
   const [rawPhotoUrl, setRawPhotoUrl] = useState<string | null>(null);
-  const [pixelAvatarUrl, setPixelAvatarUrl] = useState<string>(() =>
-    createPixelCatSprite("oyen")
-  );
-  const [isUsingUploadedPhoto, setIsUsingUploadedPhoto] = useState(false);
-  const [isPixelating, setIsPixelating] = useState(false);
-  const [pixelOpts, setPixelOpts] = useState<PixelateOptions>({
-    resolution: 24,
-    palette: "auto",
-    frame: "iium-teal",
-    zoom: 1.15,
-    offsetX: 0,
-    offsetY: 0,
-  });
 
   // Cat inquiry form fields
   const [name, setName] = useState("");
   const [checkpointId, setCheckpointId] = useState<string>(
     defaultCheckpointId || checkpoints[0]?.id || ""
   );
-  const [coatColor, setCoatColor] = useState("Ginger Tabby (Oyen)");
+  const [coatColor, setCoatColor] = useState(DEFAULT_PRESET.suggestedCoat);
   const [gender, setGender] = useState<CatGender>("unknown");
   const [ageGroup, setAgeGroup] = useState<CatAgeGroup>("adult");
   const [neuteredStatus, setNeuteredStatus] =
@@ -153,54 +139,25 @@ export function AddCatDialog({
     }
   }, [open, defaultCheckpointId, checkpointId, checkpoints]);
 
-  // Re-generate pixel avatar live whenever photo or pixel options change
-  useEffect(() => {
-    if (!rawPhotoUrl || !isUsingUploadedPhoto) return;
-    let cancelled = false;
-    setIsPixelating(true);
-
-    pixelateImageToDataUrl(rawPhotoUrl, pixelOpts)
-      .then((result) => {
-        if (!cancelled) {
-          setPixelAvatarUrl(result);
-        }
-      })
-      .catch((err) => {
-        console.error("Pixelation error:", err);
-      })
-      .finally(() => {
-        if (!cancelled) setIsPixelating(false);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [rawPhotoUrl, isUsingUploadedPhoto, pixelOpts]);
-
   const handleFileChange = async (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setErrorMsg("Please upload a JPG, PNG, or WebP cat photo.");
+    const validationError = validatePhotoFile(file);
+    if (validationError) {
+      setErrorMsg(validationError);
       return;
     }
     setErrorMsg(null);
     try {
       const dataUrl = await readFileAsDataUrl(file);
       setRawPhotoUrl(dataUrl);
-      setIsUsingUploadedPhoto(true);
     } catch {
       setErrorMsg("Could not read that image file. Please try another photo.");
     }
   };
 
-  const handleSelectSampleSprite = (
-    variant: PixelCatVariant,
-    suggestedCoat: string
-  ) => {
-    setIsUsingUploadedPhoto(false);
-    setRawPhotoUrl(null);
-    setPixelAvatarUrl(createPixelCatSprite(variant));
-    setCoatColor(suggestedCoat);
+  const handleSelectSprite = (preset: CatSpritePreset) => {
+    setSelectedSprite(preset);
+    setCoatColor(preset.suggestedCoat);
   };
 
   const toggleTag = (tag: string) => {
@@ -228,7 +185,7 @@ export function AddCatDialog({
     setIsSubmitting(true);
     try {
       const compressedPhoto = rawPhotoUrl
-        ? await compressOriginalImage(rawPhotoUrl, 900)
+        ? await compressOriginalImage(rawPhotoUrl, 1080)
         : null;
 
       await onSubmitCat(
@@ -244,10 +201,8 @@ export function AddCatDialog({
           favorite_food: favoriteFood.trim() || "Kibble & water",
           health_notes: healthNotes.trim(),
           original_image_data_url: compressedPhoto,
-          pixel_avatar_data_url: pixelAvatarUrl,
-          pixel_style: isUsingUploadedPhoto
-            ? `${pixelOpts.resolution}px · ${pixelOpts.palette}`
-            : "16px · preset sprite",
+          pixel_avatar_data_url: selectedSprite.src,
+          pixel_style: selectedSprite.label,
           status,
           spotter_name: spotterName.trim() || "IIUM Student",
         },
@@ -258,12 +213,16 @@ export function AddCatDialog({
       setName("");
       setHealthNotes("");
       setRawPhotoUrl(null);
-      setIsUsingUploadedPhoto(false);
-      setPixelAvatarUrl(createPixelCatSprite("oyen"));
+      setSelectedSprite(DEFAULT_PRESET);
+      setCoatColor(DEFAULT_PRESET.suggestedCoat);
       onOpenChange(false);
     } catch (err) {
       console.error(err);
-      setErrorMsg("Could not save cat profile. Please try again.");
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : "Could not save cat profile. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -274,287 +233,132 @@ export function AddCatDialog({
       <DialogContent className="max-w-3xl">
         <DialogHeader>
           <div className="flex items-center gap-2">
-            <Badge variant="teal" className="font-[family-name:var(--font-pixel)] text-[10px]">
-              PIXEL STUDIO
+            <Badge
+              variant="teal"
+              className="font-[family-name:var(--font-pixel)] text-[10px]"
+            >
+              IIUM SPRITE STUDIO
             </Badge>
             <Badge variant="terracotta">IIUM Cat Registry</Badge>
           </div>
           <DialogTitle className="text-xl">
-            Register a Campus Cat & Generate Pixel Avatar
+            Register a Campus Cat &amp; Choose Pixel Sprite
           </DialogTitle>
           <DialogDescription>
-            Upload a photo of a cat you met at IIUM — we&apos;ll pixelate it into a
-            collectible map avatar and save their care profile to the checkpoint.
+            Pick an IIUM pixel sprite avatar for the map pin and optionally
+            attach a real photo to start the cat&apos;s public gallery.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* STEP 1: Photo Upload + Pixel Avatar Generator */}
-          <div className="rounded-2xl border border-border bg-card p-4 shadow-xs">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {/* STEP 1: Expanded Pixel Sprite Presets + Optional Real Photo */}
+          <div className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Wand2 className="size-4 text-primary" />
+                <Sparkles className="size-4 text-primary" />
                 <h3 className="text-sm font-extrabold text-foreground">
-                  1. Upload Photo → Auto Pixel Avatar
+                  1. Pick a Quick IIUM Pixel Sprite ({CAT_SPRITE_PRESETS.length}{" "}
+                  Presets)
                 </h3>
               </div>
+              <Badge variant="outline" className="text-[10.5px]">
+                {selectedSprite.label} · {selectedSprite.badge}
+              </Badge>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-[175px_1fr]">
+              {/* Selected Sprite Preview Card */}
+              <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-[#faf7f2] p-3">
+                <div className="relative">
+                  <img
+                    src={selectedSprite.src}
+                    alt={selectedSprite.label}
+                    className="pixelated h-28 w-28 rounded-xl border-2 border-primary/30 bg-white shadow-md sm:h-32 sm:w-32"
+                  />
+                  <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#182320] px-2.5 py-0.5 font-[family-name:var(--font-pixel)] text-[9px] text-[#f6fffd] shadow-xs">
+                    {selectedSprite.badge.toUpperCase()}
+                  </span>
+                </div>
+                <p className="mt-3 text-center text-xs font-extrabold text-foreground">
+                  {selectedSprite.label}
+                </p>
+                <p className="text-center text-[10.5px] text-muted-foreground">
+                  {selectedSprite.suggestedCoat}
+                </p>
+              </div>
+
+              {/* Sprite Library Grid with Category Filter Tabs */}
+              <CatSpritePicker
+                selectedSrc={selectedSprite.src}
+                onSelect={handleSelectSprite}
+              />
+            </div>
+
+            {/* Optional Real Photo Upload -> saved to cat-photos gallery */}
+            <div className="rounded-xl border border-dashed border-border bg-[#faf7f2] p-3">
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={(e) => handleFileChange(e.target.files?.[0])}
               />
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload className="size-3.5 text-primary" />
-                {isUsingUploadedPhoto ? "Change Cat Photo" : "Upload Cat Photo"}
-              </Button>
-            </div>
-            <p className="mb-3 text-[11px] leading-snug text-muted-foreground">
-              By uploading a photo, you confirm you have the right to share it and
-              license it for public display and pixel-avatar generation on MEOWIIUM.
-            </p>
-
-            <div className="grid gap-4 md:grid-cols-[220px_1fr]">
-              {/* Live Pixel Avatar Preview Box */}
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-[#faf7f2] p-3">
-                <div className="relative">
-                  <img
-                    src={pixelAvatarUrl}
-                    alt="Generated pixelated cat avatar"
-                    className={cn(
-                      "pixelated h-40 w-40 rounded-xl border-2 border-primary/30 bg-white shadow-md transition-opacity",
-                      isPixelating && "opacity-60"
-                    )}
-                  />
-                  <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#182320] px-2.5 py-0.5 font-[family-name:var(--font-pixel)] text-[9px] text-[#f6fffd] shadow-xs">
-                    {isUsingUploadedPhoto
-                      ? `${pixelOpts.resolution}x${pixelOpts.resolution} PIXEL`
-                      : "SPRITE PRESET"}
-                  </span>
-                </div>
-
-                {rawPhotoUrl && isUsingUploadedPhoto ? (
-                  <div className="mt-4 flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  {rawPhotoUrl ? (
                     <img
                       src={rawPhotoUrl}
-                      alt="Original uploaded photo"
-                      className="h-9 w-9 rounded-lg border border-border object-cover"
+                      alt="Initial cat photo preview"
+                      className="h-14 w-14 shrink-0 rounded-xl border border-border bg-white object-cover shadow-xs"
                     />
-                    <span className="text-[11px] font-medium text-muted-foreground">
-                      Original saved alongside pixel sprite
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="mt-4 flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/15 cursor-pointer"
-                  >
-                    <ImagePlus className="size-3.5" />
-                    Drop or browse real photo
-                  </button>
-                )}
-              </div>
-
-              {/* Controls: Either Pixelator Tuning (when photo uploaded) OR Preset Picker + Dropzone */}
-              <div className="space-y-3">
-                {!isUsingUploadedPhoto ? (
-                  <div
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      handleFileChange(e.dataTransfer.files?.[0]);
-                    }}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-primary/30 bg-accent/40 px-4 py-5 text-center transition hover:border-primary hover:bg-accent/70"
-                  >
-                    <Camera className="mb-1.5 size-7 text-primary" />
-                    <p className="text-sm font-bold text-foreground">
-                      Drop your cat photo here, or click to upload
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Camera className="size-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-foreground">
+                      Initial Cat Photo (Optional)
                     </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      Instantly pixelates into a crisp 16×16, 24×24, or 32×32 RPG
-                      cat avatar right in your browser
+                    <p className="text-[11px] text-muted-foreground">
+                      {rawPhotoUrl
+                        ? "Photo ready — saved directly to the cat's public photo gallery."
+                        : "Upload a JPG, PNG, or WebP photo (max 5 MB) for the cat's gallery."}
                     </p>
-                  </div>
-                ) : (
-                  <div className="space-y-3 rounded-xl bg-[#faf7f2] p-3 border border-border/80">
-                    {/* Resolution */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Label>Pixel Grid</Label>
-                      <div className="flex gap-1">
-                        {([16, 24, 32] as PixelResolution[]).map((res) => (
-                          <button
-                            key={res}
-                            type="button"
-                            onClick={() =>
-                              setPixelOpts((p) => ({ ...p, resolution: res }))
-                            }
-                            className={cn(
-                              "rounded-md px-2.5 py-1 text-xs font-bold transition cursor-pointer",
-                              pixelOpts.resolution === res
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-card border border-border text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {res}×{res}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Palette */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Label>Color Palette</Label>
-                      <div className="flex flex-wrap gap-1">
-                        {(
-                          [
-                            ["auto", "Auto Fur"],
-                            ["cozy", "Cozy"],
-                            ["pastel", "Pastel"],
-                            ["gameboy", "GameBoy"],
-                            ["natural", "Crisp"],
-                          ] as [PixelPalette, string][]
-                        ).map(([val, lbl]) => (
-                          <button
-                            key={val}
-                            type="button"
-                            onClick={() =>
-                              setPixelOpts((p) => ({ ...p, palette: val }))
-                            }
-                            className={cn(
-                              "rounded-md px-2 py-1 text-[11px] font-bold transition cursor-pointer",
-                              pixelOpts.palette === val
-                                ? "bg-[#c86d44] text-white"
-                                : "bg-card border border-border text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Frame */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Label>Portrait Frame</Label>
-                      <div className="flex flex-wrap gap-1">
-                        {(
-                          [
-                            ["iium-teal", "IIUM Teal"],
-                            ["terracotta", "Terracotta"],
-                            ["dark", "Dark"],
-                            ["none", "None"],
-                          ] as [PixelFrame, string][]
-                        ).map(([val, lbl]) => (
-                          <button
-                            key={val}
-                            type="button"
-                            onClick={() =>
-                              setPixelOpts((p) => ({ ...p, frame: val }))
-                            }
-                            className={cn(
-                              "rounded-md px-2 py-1 text-[11px] font-bold transition cursor-pointer",
-                              pixelOpts.frame === val
-                                ? "bg-[#182320] text-white"
-                                : "bg-card border border-border text-muted-foreground hover:text-foreground"
-                            )}
-                          >
-                            {lbl}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {/* Zoom & Focal Offset */}
-                    <div className="grid grid-cols-3 gap-2 pt-1">
-                      <div>
-                        <Label className="text-[11px]">
-                          Zoom ({pixelOpts.zoom.toFixed(1)}×)
-                        </Label>
-                        <input
-                          type="range"
-                          min={1}
-                          max={2.2}
-                          step={0.05}
-                          value={pixelOpts.zoom}
-                          onChange={(e) =>
-                            setPixelOpts((p) => ({
-                              ...p,
-                              zoom: Number(e.target.value),
-                            }))
-                          }
-                          className="mt-1 w-full accent-[#0f766e]"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-[11px]">Pan X</Label>
-                        <input
-                          type="range"
-                          min={-0.6}
-                          max={0.6}
-                          step={0.05}
-                          value={pixelOpts.offsetX}
-                          onChange={(e) =>
-                            setPixelOpts((p) => ({
-                              ...p,
-                              offsetX: Number(e.target.value),
-                            }))
-                          }
-                          className="mt-1 w-full accent-[#0f766e]"
-                        />
-                      </div>
-                      <div>
-                        <Label className="text-[11px]">Pan Y</Label>
-                        <input
-                          type="range"
-                          min={-0.6}
-                          max={0.6}
-                          step={0.05}
-                          value={pixelOpts.offsetY}
-                          onChange={(e) =>
-                            setPixelOpts((p) => ({
-                              ...p,
-                              offsetY: Number(e.target.value),
-                            }))
-                          }
-                          className="mt-1 w-full accent-[#0f766e]"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Quick fallback pixel presets if user has no photo on hand */}
-                <div>
-                  <p className="mb-1.5 text-[11px] font-semibold text-muted-foreground">
-                    No photo on hand? Pick a quick IIUM pixel sprite preset:
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {SAMPLE_SPRITES.map((s) => (
-                      <button
-                        key={s.key}
-                        type="button"
-                        onClick={() => handleSelectSampleSprite(s.key, s.coat)}
-                        className="flex items-center gap-1.5 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-bold text-foreground transition hover:border-primary hover:bg-accent/50 cursor-pointer"
-                      >
-                        <img
-                          src={createPixelCatSprite(s.key)}
-                          alt={s.label}
-                          className="pixelated h-5 w-5 rounded-sm"
-                        />
-                        {s.label}
-                      </button>
-                    ))}
                   </div>
                 </div>
+
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {rawPhotoUrl ? (
+                      <Upload className="size-3.5 text-primary" />
+                    ) : (
+                      <ImagePlus className="size-3.5 text-primary" />
+                    )}
+                    {rawPhotoUrl ? "Change Photo" : "Add Photo"}
+                  </Button>
+                  {rawPhotoUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setRawPhotoUrl(null)}
+                      aria-label="Remove attached photo"
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
               </div>
+              <p className="mt-2 text-[10.5px] leading-snug text-muted-foreground">
+                By uploading a photo, you confirm you hold the rights to share it
+                and license it for public gallery display on MEOWIIUM.
+              </p>
             </div>
           </div>
 
@@ -596,7 +400,7 @@ export function AddCatDialog({
               </div>
 
               <div className="space-y-1.5">
-                <Label>Coat Color & Markings</Label>
+                <Label>Coat Color &amp; Markings</Label>
                 <Select value={coatColor} onValueChange={setCoatColor}>
                   <SelectTrigger>
                     <SelectValue />
@@ -689,7 +493,7 @@ export function AddCatDialog({
             </div>
 
             {/* Friendliness Rating */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#faf7f2] px-3.5 py-2.5 border border-border/70">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 bg-[#faf7f2] px-3.5 py-2.5">
               <div>
                 <Label>Friendliness Toward Students</Label>
                 <p className="text-[11px] text-muted-foreground">
@@ -768,7 +572,7 @@ export function AddCatDialog({
 
             <div className="space-y-1.5">
               <Label htmlFor="health-notes">
-                Health, Distinguishing Marks & Notes
+                Health, Distinguishing Marks &amp; Notes
               </Label>
               <Textarea
                 id="health-notes"
@@ -804,7 +608,7 @@ export function AddCatDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting} className="px-6">
-              {isSubmitting ? "Saving Cat..." : "Save Cat & Pixel Avatar"}
+              {isSubmitting ? "Saving Cat..." : "Save Cat Profile"}
             </Button>
           </div>
         </form>

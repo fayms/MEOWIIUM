@@ -2,18 +2,22 @@ import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabase";
 import {
   SEED_ANNOUNCEMENTS,
   SEED_CATS,
+  SEED_CAT_PHOTOS,
   SEED_CHECKPOINTS,
 } from "@/lib/seed-data";
 import { dataUrlToBlob, generateId } from "@/lib/utils";
 import type {
   Announcement,
   Cat,
+  CatPhoto,
   CatStatus,
   Checkpoint,
   FoodStatus,
   NewAnnouncementInput,
   NewCatInput,
+  NewCatPhotoInput,
   NewCheckpointInput,
+  UpdateCatInput,
 } from "@/types/database";
 
 const STORAGE_KEY = "iium_cat_map_store_v1";
@@ -21,6 +25,7 @@ const STORAGE_KEY = "iium_cat_map_store_v1";
 interface LocalStoreState {
   checkpoints: Checkpoint[];
   cats: Cat[];
+  catPhotos: CatPhoto[];
   announcements: Announcement[];
 }
 
@@ -29,6 +34,7 @@ function loadLocalStore(): LocalStoreState {
     return {
       checkpoints: SEED_CHECKPOINTS,
       cats: SEED_CATS,
+      catPhotos: SEED_CAT_PHOTOS,
       announcements: SEED_ANNOUNCEMENTS,
     };
   }
@@ -38,6 +44,7 @@ function loadLocalStore(): LocalStoreState {
       const initial: LocalStoreState = {
         checkpoints: SEED_CHECKPOINTS,
         cats: SEED_CATS,
+        catPhotos: SEED_CAT_PHOTOS,
         announcements: SEED_ANNOUNCEMENTS,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
@@ -50,12 +57,14 @@ function loadLocalStore(): LocalStoreState {
           ? parsed.checkpoints
           : SEED_CHECKPOINTS,
       cats: parsed.cats ?? SEED_CATS,
+      catPhotos: parsed.catPhotos ?? SEED_CAT_PHOTOS,
       announcements: parsed.announcements ?? SEED_ANNOUNCEMENTS,
     };
   } catch {
     return {
       checkpoints: SEED_CHECKPOINTS,
       cats: SEED_CATS,
+      catPhotos: SEED_CAT_PHOTOS,
       announcements: SEED_ANNOUNCEMENTS,
     };
   }
@@ -70,8 +79,53 @@ function saveLocalStore(state: LocalStoreState): void {
   }
 }
 
-async function uploadDataUrlToBucket(
-  bucket: "cat-photos" | "cat-avatars",
+function getFileExtensionForMime(mime: string): string {
+  if (mime.includes("png")) return "png";
+  if (mime.includes("webp")) return "webp";
+  return "jpg";
+}
+
+function extractStoragePathFromPublicUrl(
+  url: string,
+  bucket = "cat-photos"
+): string | null {
+  if (!url || !url.startsWith("http")) return null;
+  const marker = `/storage/v1/object/public/${bucket}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  const path = url.slice(idx + marker.length).split("?")[0];
+  return decodeURIComponent(path) || null;
+}
+
+async function removeStorageFiles(
+  urls: Array<string | null | undefined>,
+  bucket = "cat-photos"
+): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase || !isSupabaseConfigured()) return;
+
+  const paths = Array.from(
+    new Set(
+      urls
+        .map((url) =>
+          url ? extractStoragePathFromPublicUrl(url, bucket) : null
+        )
+        .filter((p): p is string => Boolean(p))
+    )
+  );
+  if (paths.length === 0) return;
+
+  try {
+    const { error } = await supabase.storage.from(bucket).remove(paths);
+    if (error) {
+      console.warn(`Supabase storage cleanup warning (${bucket}):`, error.message);
+    }
+  } catch (err) {
+    console.warn(`Supabase storage cleanup failed (${bucket}):`, err);
+  }
+}
+
+async function uploadDataUrlToCatPhotosBucket(
   dataUrl: string,
   filePrefix: string
 ): Promise<string> {
@@ -80,17 +134,19 @@ async function uploadDataUrlToBucket(
 
   try {
     const blob = dataUrlToBlob(dataUrl);
-    const ext = blob.type.includes("jpeg") ? "jpg" : "png";
+    const ext = getFileExtensionForMime(blob.type);
     const filePath = `${filePrefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    const { error } = await supabase.storage.from(bucket).upload(filePath, blob, {
-      contentType: blob.type,
-      upsert: false,
-    });
+    const { error } = await supabase.storage
+      .from("cat-photos")
+      .upload(filePath, blob, {
+        contentType: blob.type,
+        upsert: false,
+      });
     if (error) {
-      console.warn(`Supabase storage upload fallback (${bucket}):`, error.message);
+      console.warn("Supabase storage upload fallback (cat-photos):", error.message);
       return dataUrl;
     }
-    const { data } = supabase.storage.from(bucket).getPublicUrl(filePath);
+    const { data } = supabase.storage.from("cat-photos").getPublicUrl(filePath);
     return data.publicUrl;
   } catch {
     return dataUrl;
@@ -106,7 +162,12 @@ export async function fetchAllData(): Promise<{
   const supabase = getSupabaseClient();
   if (!supabase || !isSupabaseConfigured()) {
     const store = loadLocalStore();
-    return { ...store, mode: "demo" };
+    return {
+      checkpoints: store.checkpoints,
+      cats: store.cats,
+      announcements: store.announcements,
+      mode: "demo",
+    };
   }
 
   try {
@@ -128,7 +189,12 @@ export async function fetchAllData(): Promise<{
         cpRes.error || catRes.error || annRes.error
       );
       const store = loadLocalStore();
-      return { ...store, mode: "demo" };
+      return {
+        checkpoints: store.checkpoints,
+        cats: store.cats,
+        announcements: store.announcements,
+        mode: "demo",
+      };
     }
 
     return {
@@ -140,7 +206,12 @@ export async function fetchAllData(): Promise<{
   } catch (err) {
     console.warn("Supabase unreachable, falling back to local demo data:", err);
     const store = loadLocalStore();
-    return { ...store, mode: "demo" };
+    return {
+      checkpoints: store.checkpoints,
+      cats: store.cats,
+      announcements: store.announcements,
+      mode: "demo",
+    };
   }
 }
 
@@ -196,6 +267,58 @@ export async function createCheckpointRecord(
   return created;
 }
 
+export async function updateCheckpointCoordinates(
+  checkpointId: string,
+  lat: number,
+  lng: number
+): Promise<Checkpoint> {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -90 ||
+    lat > 90 ||
+    lng < -180 ||
+    lng > 180
+  ) {
+    throw new Error("Invalid checkpoint coordinates.");
+  }
+
+  const roundedLat = Number(lat.toFixed(6));
+  const roundedLng = Number(lng.toFixed(6));
+  const supabase = getSupabaseClient();
+
+  if (supabase && isSupabaseConfigured()) {
+    const { data, error } = await supabase
+      .from("checkpoints")
+      .update({ lat: roundedLat, lng: roundedLng })
+      .eq("id", checkpointId)
+      .select()
+      .single();
+
+    if (error || !data) {
+      throw new Error(
+        error?.message || "Admin privileges are required to move checkpoints."
+      );
+    }
+    return data as Checkpoint;
+  }
+
+  const store = loadLocalStore();
+  let updated: Checkpoint | null = null;
+  store.checkpoints = store.checkpoints.map((cp) => {
+    if (cp.id === checkpointId) {
+      updated = { ...cp, lat: roundedLat, lng: roundedLng };
+      return updated;
+    }
+    return cp;
+  });
+  if (!updated) {
+    throw new Error("Checkpoint not found.");
+  }
+  saveLocalStore(store);
+  return updated;
+}
+
 export async function deleteCheckpointRecord(
   checkpointId: string
 ): Promise<void> {
@@ -218,8 +341,12 @@ export async function deleteCheckpointRecord(
   }
 
   const store = loadLocalStore();
+  const removedCatIds = new Set(
+    store.cats.filter((cat) => cat.checkpoint_id === checkpointId).map((c) => c.id)
+  );
   store.checkpoints = store.checkpoints.filter((cp) => cp.id !== checkpointId);
   store.cats = store.cats.filter((cat) => cat.checkpoint_id !== checkpointId);
+  store.catPhotos = store.catPhotos.filter((p) => !removedCatIds.has(p.cat_id));
   store.announcements = store.announcements.map((ann) =>
     ann.checkpoint_id === checkpointId ? { ...ann, checkpoint_id: null } : ann
   );
@@ -301,22 +428,12 @@ export async function createCatRecord(input: NewCatInput): Promise<Cat> {
   const supabase = getSupabaseClient();
 
   if (supabase && isSupabaseConfigured()) {
-    const isRasterAvatar =
-      input.pixel_avatar_data_url.startsWith("data:image/png") ||
-      input.pixel_avatar_data_url.startsWith("data:image/webp");
-
-    const [pixelUrl, photoUrl] = await Promise.all([
-      isRasterAvatar
-        ? uploadDataUrlToBucket("cat-avatars", input.pixel_avatar_data_url, "avatar")
-        : Promise.resolve(input.pixel_avatar_data_url),
-      input.original_image_data_url
-        ? uploadDataUrlToBucket(
-            "cat-photos",
-            input.original_image_data_url,
-            "photo"
-          )
-        : Promise.resolve(null),
-    ]);
+    const photoUrl = input.original_image_data_url
+      ? await uploadDataUrlToCatPhotosBucket(
+          input.original_image_data_url,
+          "photo"
+        )
+      : null;
 
     const { data, error } = await supabase
       .from("cats")
@@ -332,7 +449,7 @@ export async function createCatRecord(input: NewCatInput): Promise<Cat> {
         favorite_food: input.favorite_food,
         health_notes: input.health_notes,
         original_image_url: photoUrl,
-        pixel_avatar_url: pixelUrl,
+        pixel_avatar_url: input.pixel_avatar_data_url,
         pixel_style: input.pixel_style,
         status: input.status,
         spotter_name: input.spotter_name || "IIUM Student",
@@ -341,9 +458,25 @@ export async function createCatRecord(input: NewCatInput): Promise<Cat> {
       .select()
       .single();
 
-    if (!error && data) {
-      return data as Cat;
+    if (error || !data) {
+      throw new Error(error?.message || "Could not register cat.");
     }
+
+    const createdCat = data as Cat;
+    if (photoUrl) {
+      try {
+        await supabase.from("cat_photos").insert({
+          cat_id: createdCat.id,
+          image_url: photoUrl,
+          caption: "Initial sighting photo",
+          uploaded_by: input.spotter_name || "IIUM Student",
+        });
+      } catch {
+        // Non-fatal if cat_photos migration hasn't been applied yet
+      }
+    }
+
+    return createdCat;
   }
 
   const created: Cat = {
@@ -369,6 +502,19 @@ export async function createCatRecord(input: NewCatInput): Promise<Cat> {
 
   const store = loadLocalStore();
   store.cats = [created, ...store.cats];
+  if (input.original_image_data_url) {
+    store.catPhotos = [
+      {
+        id: generateId("photo"),
+        cat_id: created.id,
+        image_url: input.original_image_data_url,
+        caption: "Initial sighting photo",
+        uploaded_by: input.spotter_name || "IIUM Student",
+        created_at: nowIso,
+      },
+      ...store.catPhotos,
+    ];
+  }
   saveLocalStore(store);
   return created;
 }
@@ -379,7 +525,12 @@ export async function updateCatSightingOrStatus(
 ): Promise<void> {
   const supabase = getSupabaseClient();
   if (supabase && isSupabaseConfigured()) {
-    await supabase.from("cats").update(updates).eq("id", catId);
+    try {
+      // Admin RLS may restrict public updates on public.cats; treat as best-effort
+      await supabase.from("cats").update(updates).eq("id", catId);
+    } catch {
+      // Non-fatal for public check-in / Meowdex local tracking
+    }
     return;
   }
 
@@ -390,6 +541,246 @@ export async function updateCatSightingOrStatus(
   saveLocalStore(store);
 }
 
+export async function updateCatRecord(
+  catId: string,
+  updates: UpdateCatInput
+): Promise<Cat> {
+  const cleanName = updates.name.trim();
+  if (!cleanName || cleanName.length > 80) {
+    throw new Error("Cat name must be between 1 and 80 characters.");
+  }
+
+  const payload: UpdateCatInput = {
+    ...updates,
+    name: cleanName,
+  };
+
+  const supabase = getSupabaseClient();
+  if (supabase && isSupabaseConfigured()) {
+    const { data, error } = await supabase
+      .from("cats")
+      .update(payload)
+      .eq("id", catId)
+      .select()
+      .single();
+
+    if (error || !data) {
+      throw new Error(
+        error?.message || "Admin privileges are required to edit cats."
+      );
+    }
+    return data as Cat;
+  }
+
+  const store = loadLocalStore();
+  let updated: Cat | null = null;
+  store.cats = store.cats.map((c) => {
+    if (c.id === catId) {
+      updated = { ...c, ...payload };
+      return updated;
+    }
+    return c;
+  });
+  if (!updated) {
+    throw new Error("Cat not found.");
+  }
+  saveLocalStore(store);
+  return updated;
+}
+
+export async function deleteCatRecord(cat: Cat): Promise<void> {
+  const supabase = getSupabaseClient();
+
+  if (supabase && isSupabaseConfigured()) {
+    let photoUrls: string[] = [];
+    if (cat.original_image_url) {
+      photoUrls.push(cat.original_image_url);
+    }
+
+    try {
+      const { data: galleryRows } = await supabase
+        .from("cat_photos")
+        .select("image_url")
+        .eq("cat_id", cat.id);
+
+      if (Array.isArray(galleryRows)) {
+        photoUrls = [
+          ...photoUrls,
+          ...galleryRows.map((row) => String(row.image_url)),
+        ];
+      }
+    } catch {
+      // Ignore if cat_photos table hasn't been created yet
+    }
+
+    const { data, error } = await supabase
+      .from("cats")
+      .delete()
+      .eq("id", cat.id)
+      .select("id");
+
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!data || data.length === 0) {
+      throw new Error("Admin privileges are required to delete cats.");
+    }
+
+    await removeStorageFiles(photoUrls, "cat-photos");
+    return;
+  }
+
+  const store = loadLocalStore();
+  store.cats = store.cats.filter((c) => c.id !== cat.id);
+  store.catPhotos = store.catPhotos.filter((p) => p.cat_id !== cat.id);
+  store.announcements = store.announcements.map((a) =>
+    a.cat_id === cat.id ? { ...a, cat_id: null } : a
+  );
+  saveLocalStore(store);
+}
+
+export async function fetchCatPhotos(catId: string): Promise<CatPhoto[]> {
+  const supabase = getSupabaseClient();
+
+  if (supabase && isSupabaseConfigured()) {
+    try {
+      const { data, error } = await supabase
+        .from("cat_photos")
+        .select("*")
+        .eq("cat_id", catId)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.warn("Could not load cat_photos:", error.message);
+        return [];
+      }
+      return (data as CatPhoto[]) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  const store = loadLocalStore();
+  return store.catPhotos
+    .filter((p) => p.cat_id === catId)
+    .sort(
+      (a, b) =>
+        new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+}
+
+export async function uploadCatPhotoRecord(
+  input: NewCatPhotoInput
+): Promise<CatPhoto> {
+  const nowIso = new Date().toISOString();
+  const cleanUploader = input.uploaded_by.trim().slice(0, 80) || "IIUM Student";
+  const cleanCaption = input.caption.trim().slice(0, 300);
+  const supabase = getSupabaseClient();
+
+  if (supabase && isSupabaseConfigured()) {
+    const publicUrl = await uploadDataUrlToCatPhotosBucket(
+      input.image_data_url,
+      `gallery-${input.cat_id.slice(0, 8)}`
+    );
+
+    if (publicUrl === input.image_data_url) {
+      throw new Error("Could not upload photo to cat-photos storage.");
+    }
+
+    const { data, error } = await supabase
+      .from("cat_photos")
+      .insert({
+        cat_id: input.cat_id,
+        image_url: publicUrl,
+        caption: cleanCaption,
+        uploaded_by: cleanUploader,
+      })
+      .select()
+      .single();
+
+    if (error || !data) {
+      await removeStorageFiles([publicUrl], "cat-photos");
+      throw new Error(error?.message || "Could not save gallery photo.");
+    }
+
+    return data as CatPhoto;
+  }
+
+  const created: CatPhoto = {
+    id: generateId("photo"),
+    cat_id: input.cat_id,
+    image_url: input.image_data_url,
+    caption: cleanCaption,
+    uploaded_by: cleanUploader,
+    created_at: nowIso,
+  };
+  const store = loadLocalStore();
+  store.catPhotos = [created, ...store.catPhotos];
+  saveLocalStore(store);
+  return created;
+}
+
+export async function deleteCatPhotoRecord(
+  photo: CatPhoto,
+  cat: Cat
+): Promise<{ clearedOriginalUrl: boolean }> {
+  const supabase = getSupabaseClient();
+  const matchesOriginal = cat.original_image_url === photo.image_url;
+
+  if (supabase && isSupabaseConfigured()) {
+    if (photo.id === "legacy-original") {
+      const { data, error } = await supabase
+        .from("cats")
+        .update({ original_image_url: null })
+        .eq("id", cat.id)
+        .select("id");
+
+      if (error || !data || data.length === 0) {
+        throw new Error(
+          error?.message || "Admin privileges are required to delete photos."
+        );
+      }
+      await removeStorageFiles([photo.image_url], "cat-photos");
+      return { clearedOriginalUrl: true };
+    }
+
+    const { data, error } = await supabase
+      .from("cat_photos")
+      .delete()
+      .eq("id", photo.id)
+      .select("id");
+
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (!data || data.length === 0) {
+      throw new Error("Admin privileges are required to delete gallery photos.");
+    }
+
+    if (matchesOriginal) {
+      await supabase
+        .from("cats")
+        .update({ original_image_url: null })
+        .eq("id", cat.id);
+    }
+
+    await removeStorageFiles([photo.image_url], "cat-photos");
+    return { clearedOriginalUrl: matchesOriginal };
+  }
+
+  const store = loadLocalStore();
+  if (photo.id !== "legacy-original") {
+    store.catPhotos = store.catPhotos.filter((p) => p.id !== photo.id);
+  }
+  if (matchesOriginal) {
+    store.cats = store.cats.map((c) =>
+      c.id === cat.id ? { ...c, original_image_url: null } : c
+    );
+  }
+  saveLocalStore(store);
+  return { clearedOriginalUrl: matchesOriginal };
+}
+
 export async function createAnnouncementRecord(
   input: NewAnnouncementInput
 ): Promise<Announcement> {
@@ -397,18 +788,9 @@ export async function createAnnouncementRecord(
   const supabase = getSupabaseClient();
 
   if (supabase && isSupabaseConfigured()) {
-    const [imgUrl, avatarUrl] = await Promise.all([
-      input.image_data_url
-        ? uploadDataUrlToBucket("cat-photos", input.image_data_url, "ann-photo")
-        : Promise.resolve(null),
-      input.pixel_avatar_data_url && input.pixel_avatar_data_url.startsWith("data:image/png")
-        ? uploadDataUrlToBucket(
-            "cat-avatars",
-            input.pixel_avatar_data_url,
-            "ann-avatar"
-          )
-        : Promise.resolve(input.pixel_avatar_data_url),
-    ]);
+    const imgUrl = input.image_data_url
+      ? await uploadDataUrlToCatPhotosBucket(input.image_data_url, "ann-photo")
+      : null;
 
     const { data, error } = await supabase
       .from("announcements")
@@ -419,7 +801,7 @@ export async function createAnnouncementRecord(
         cat_id: input.cat_id,
         checkpoint_id: input.checkpoint_id,
         image_url: imgUrl,
-        pixel_avatar_url: avatarUrl,
+        pixel_avatar_url: input.pixel_avatar_data_url,
         contact_info: input.contact_info,
         author_name: input.author_name || "IIUM Student",
         status: "active",
@@ -428,7 +810,7 @@ export async function createAnnouncementRecord(
       .single();
 
     if (!error && data) {
-      // If marking an existing cat missing or for adoption, sync cat status too
+      // Best-effort status sync (admin RLS applies on public.cats)
       if (input.cat_id && (input.type === "missing" || input.type === "adoption")) {
         await updateCatSightingOrStatus(input.cat_id, {
           status: input.type === "missing" ? "missing" : "for_adoption",

@@ -78,6 +78,31 @@ export interface Announcement {
   created_at: string;
 }
 
+export interface CatPhoto {
+  id: string;
+  cat_id: string;
+  image_url: string;
+  caption: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface NewCatPhotoInput {
+  cat_id: string;
+  image_data_url: string;
+  caption: string;
+  uploaded_by: string;
+}
+
+export interface UpdateCatInput {
+  name: string;
+  pixel_avatar_url: string;
+  pixel_style: string;
+  checkpoint_id?: string;
+  status?: CatStatus;
+  coat_color?: string;
+}
+
 export interface FeedingLog {
   id: string;
   checkpoint_id: string;
@@ -85,19 +110,6 @@ export interface FeedingLog {
   food_type: string;
   notes: string;
   created_at: string;
-}
-
-export type PixelResolution = 16 | 24 | 32;
-export type PixelPalette = "auto" | "cozy" | "pastel" | "gameboy" | "natural";
-export type PixelFrame = "iium-teal" | "terracotta" | "dark" | "none";
-
-export interface PixelateOptions {
-  resolution: PixelResolution;
-  palette: PixelPalette;
-  frame: PixelFrame;
-  zoom: number; // 1 to 2.2
-  offsetX: number; // -0.5 to 0.5
-  offsetY: number; // -0.5 to 0.5
 }
 
 export interface NewCatInput {

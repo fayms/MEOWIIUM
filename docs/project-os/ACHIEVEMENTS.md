@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-09 23:12`
+- **Last Updated:** `2026-12-09 23:29`
 
 ## 1. Completed Milestones
 
@@ -19,6 +19,7 @@
 | 2026-12-09 | Phase 3 | Delivered full mobile browser responsiveness (viewport `dvh`, safe-area insets, non-colliding top HUD, swipeable filters, mobile 3D layers popover, bottom-sheet checkpoint drawer, and mobile modal framing) verified at `390×844` | Implementation Agent | `src/app/layout.tsx`, `src/app/globals.css`, `src/components/meow-iium-app.tsx`, `src/components/map/iium-cat-map.tsx`, `src/components/checkpoints/checkpoint-drawer.tsx`, `src/components/ui/dialog.tsx` |
 | 2026-12-09 | Deployment | Pushed commit `f0d1f59` to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_6cWuCZZsp6E5DkN1oxYjB57Pmpr3` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` + CSP headers) | `deploy-github-vercel` | `https://meowiium.vercel.app`, GitHub `f0d1f59` |
 | 2026-12-09 | Phase 2 (CI/CD Sync) | Refreshed `gh` CLI token with `workflow` scope and pushed `.github/workflows/ci.yml` and `.github/workflows/release.yml` to `hazlamwoo/MEOWIIUM` (`main`) | `deploy-github-vercel` | GitHub `3041394` |
+| 2026-12-09 | Phase 3 (Feature Update) | Implemented `cat_photos` migration & admin RBAC RLS, 18 IIUM pixel sprite presets (8 new SVGs), public cat gallery + lightbox, collapsible area-grouped Cat Index, and Admin Move Checkpoint + Edit/Delete Cat controls | Implementation Agent | `supabase/feature-update-migration.sql`, `public/sprites/`, `src/lib/cat-sprites.ts`, `src/components/cats/`, `src/components/map/iium-cat-map.tsx` |
 
 ## 2. Semantic Changelog
 
@@ -33,6 +34,7 @@
 - Interactive 3D IIUM Gombak campus cat atlas (`MapLibre GL JS` + `OpenFreeMap` + `Three.js` 19 `.glb` landmarks + TopoExport instanced tropical trees), client-side HTML5 Canvas pixel-art avatar studio, community Radar noticeboard, and Admin-only checkpoint RBAC (`supabase/admin-migration.sql`).
 - Root MIT `LICENSE`, OpenStreetMap ODbL attribution badge, and photo upload rights consent notices.
 - Mobile-responsive layout across phones (`360px`–`430px`): `viewportFit: "cover"`, `100dvh` layout, non-colliding top HUD, single-row swipeable zone filters, mobile Missing Cat banner, compact mobile 3D/Terrain/Style popover, bottom-sheet Checkpoint Drawer with mobile `flyTo` centering, and safe-area-aware action dock & dialogs.
+- Role-based Admin Controls (`supabase/feature-update-migration.sql` + `cat_photos`), public Cat Photo Gallery with Lightbox & image uploader, collapsible Campus Area–grouped Meowdex Cat Index, and 8 new IIUM-themed pixel sprite SVGs (18 total presets in `src/lib/cat-sprites.ts`) replacing runtime canvas pixelation.
 
 #### Performance
 - Code-split `IiumCatMap` via `next/dynamic(..., { ssr: false })` and `iium-3d-world-layer.ts` via dynamic `import()`, reducing `/` First Load JS to `253 kB`.

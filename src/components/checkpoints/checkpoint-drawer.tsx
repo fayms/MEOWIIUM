@@ -10,6 +10,7 @@ import {
   Heart,
   MapPin,
   Megaphone,
+  Move,
   Scissors,
   Trash2,
   Utensils,
@@ -56,6 +57,7 @@ interface CheckpointDrawerProps {
     fedBy: string,
     status: FoodStatus
   ) => Promise<void>;
+  onStartMoveCheckpoint?: (checkpoint: Checkpoint) => void;
   onDeleteCheckpoint?: (checkpoint: Checkpoint) => Promise<void>;
 }
 
@@ -69,6 +71,7 @@ export function CheckpointDrawer({
   onAddCatHere,
   onAddAnnouncementHere,
   onLogFeeding,
+  onStartMoveCheckpoint,
   onDeleteCheckpoint,
 }: CheckpointDrawerProps) {
   const [feederName, setFeederName] = useState("");
@@ -265,8 +268,8 @@ export function CheckpointDrawer({
                   No cats logged at this spot yet
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Snap a photo of a cat here to generate its pixel avatar and
-                  start its IIUM profile.
+                  Pick an IIUM pixel sprite and start its campus profile &amp;
+                  photo gallery.
                 </p>
                 <Button
                   type="button"
@@ -275,7 +278,7 @@ export function CheckpointDrawer({
                   onClick={() => onAddCatHere(checkpoint.id)}
                 >
                   <Camera className="size-3.5" />
-                  Upload First Cat Here
+                  Register First Cat Here
                 </Button>
               </div>
             ) : (
@@ -347,7 +350,7 @@ export function CheckpointDrawer({
             className="flex-1"
           >
             <Camera className="size-3.5" />
-            Upload Cat & Pixelate
+            Register Cat
           </Button>
           <Button
             type="button"
@@ -360,8 +363,8 @@ export function CheckpointDrawer({
           </Button>
         </div>
 
-        {isAdmin && onDeleteCheckpoint && (
-          confirmingDelete ? (
+        {isAdmin && (onStartMoveCheckpoint || onDeleteCheckpoint) && (
+          confirmingDelete && onDeleteCheckpoint ? (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#f3c3c1] bg-[#fdeceb] px-2.5 py-2 text-[11px]">
               <span className="font-semibold text-[#b42923]">
                 Delete spot{cats.length > 0 ? ` & ${cats.length} linked cat${cats.length === 1 ? "" : "s"}` : ""}?
@@ -390,16 +393,32 @@ export function CheckpointDrawer({
               </div>
             </div>
           ) : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setConfirmingDelete(true)}
-              className="w-full h-7 border-[#f3c3c1] text-[11px] text-[#b42923] hover:bg-[#fdeceb] hover:text-[#b42923]"
-            >
-              <Trash2 className="size-3" />
-              Delete Checkpoint (Admin)
-            </Button>
+            <div className="flex items-center gap-2">
+              {onStartMoveCheckpoint && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => onStartMoveCheckpoint(checkpoint)}
+                  className="flex-1 h-7 border-primary/35 text-[11px] text-primary hover:bg-primary/10"
+                >
+                  <Move className="size-3" />
+                  Move Checkpoint
+                </Button>
+              )}
+              {onDeleteCheckpoint && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="flex-1 h-7 border-[#f3c3c1] text-[11px] text-[#b42923] hover:bg-[#fdeceb] hover:text-[#b42923]"
+                >
+                  <Trash2 className="size-3" />
+                  Delete
+                </Button>
+              )}
+            </div>
           )
         )}
       </div>

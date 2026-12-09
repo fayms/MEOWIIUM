@@ -1,5 +1,4 @@
-import type { Announcement, Cat, Checkpoint } from "@/types/database";
-import { createPixelCatSprite } from "@/lib/pixelate";
+import type { Announcement, Cat, CatPhoto, Checkpoint } from "@/types/database";
 
 const now = Date.now();
 const hoursAgo = (h: number) => new Date(now - h * 3600 * 1000).toISOString();
@@ -205,8 +204,8 @@ export const SEED_CATS: Cat[] = [
     health_notes:
       "Healthy & ear-tipped (TNR 2025). Loves sitting on warm motorbike seats near the KICT wakaf.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("oyen"),
-    pixel_style: "16px · iium-teal",
+    pixel_avatar_url: "/sprites/oyen_grad.svg",
+    pixel_style: "Oyen Convocation",
     status: "campus_resident",
     spotter_name: "Bro Amir · KICT",
     last_seen_at: hoursAgo(1),
@@ -225,8 +224,8 @@ export const SEED_CATS: Cat[] = [
     favorite_food: "Salmon kibble",
     health_notes: "Glossy black coat with bright golden eyes. Often naps near Lab 3 stairs.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("void"),
-    pixel_style: "16px · iium-teal",
+    pixel_avatar_url: "/sprites/kict_void.svg",
+    pixel_style: "KICT Void",
     status: "campus_resident",
     spotter_name: "Sis Farah · KICT",
     last_seen_at: hoursAgo(3),
@@ -246,8 +245,8 @@ export const SEED_CATS: Cat[] = [
     health_notes:
       "Beloved mosque senior. Very gentle with children and congregants; please give soft food.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("tuxedo"),
-    pixel_style: "16px · dark",
+    pixel_avatar_url: "/sprites/tuxedo.svg",
+    pixel_style: "Tuxedo",
     status: "campus_resident",
     spotter_name: "IIUM Cat Club",
     last_seen_at: hoursAgo(2),
@@ -266,8 +265,8 @@ export const SEED_CATS: Cat[] = [
     favorite_food: "Mackerel kibble",
     health_notes: "Spayed and vaccinated. Regularly supervises students outside Library Level 2.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("calico"),
-    pixel_style: "16px · terracotta",
+    pixel_avatar_url: "/sprites/calico.svg",
+    pixel_style: "Calico",
     status: "campus_resident",
     spotter_name: "Sis Nurul · KIRKHS",
     last_seen_at: hoursAgo(4),
@@ -287,8 +286,8 @@ export const SEED_CATS: Cat[] = [
     health_notes:
       "Dewormed and litter-trained by foster volunteers. Ready for a loving forever home!",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("white_fluff"),
-    pixel_style: "16px · iium-teal",
+    pixel_avatar_url: "/sprites/white_fluff.svg",
+    pixel_style: "White Fluffy",
     status: "for_adoption",
     spotter_name: "Sis Aisyah · HS",
     last_seen_at: hoursAgo(2),
@@ -308,8 +307,8 @@ export const SEED_CATS: Cat[] = [
     health_notes:
       "Prefers calm approaches; warms up immediately if you offer treats near KOE benches.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("grey_tabby"),
-    pixel_style: "16px · dark",
+    pixel_avatar_url: "/sprites/grey_tabby.svg",
+    pixel_style: "Grey Tabby",
     status: "campus_resident",
     spotter_name: "Bro Haziq · KOE",
     last_seen_at: hoursAgo(6),
@@ -329,8 +328,8 @@ export const SEED_CATS: Cat[] = [
     health_notes:
       "Last spotted near Mahallah Ali Block C staircase wearing a green breakaway collar. Currently missing since yesterday evening.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("bicolor_ginger"),
-    pixel_style: "16px · terracotta",
+    pixel_avatar_url: "/sprites/bicolor_ginger.svg",
+    pixel_style: "Ginger Bicolor",
     status: "missing",
     spotter_name: "MRC Ali Volunteers",
     last_seen_at: hoursAgo(18),
@@ -350,8 +349,8 @@ export const SEED_CATS: Cat[] = [
     health_notes:
       "Newly rescued 3-month-old kitten found near Aminah junction. Checked by vet, clean bill of health, open for adoption.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("cream_kitten"),
-    pixel_style: "16px · pastel",
+    pixel_avatar_url: "/sprites/cream_kitten.svg",
+    pixel_style: "Cream Kitten",
     status: "for_adoption",
     spotter_name: "Sis Maryam · Aminah",
     last_seen_at: hoursAgo(2),
@@ -370,8 +369,8 @@ export const SEED_CATS: Cat[] = [
     favorite_food: "Ocean fish kibble",
     health_notes: "Blue-eyed beauty who hangs out near KAED model-making tables.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("siamese"),
-    pixel_style: "16px · dark",
+    pixel_avatar_url: "/sprites/colorpoint_fluff.svg",
+    pixel_style: "Colorpoint Fluff",
     status: "campus_resident",
     spotter_name: "Sis Hana · KAED",
     last_seen_at: hoursAgo(5),
@@ -390,8 +389,8 @@ export const SEED_CATS: Cat[] = [
     favorite_food: "Chicken & liver wet food",
     health_notes: "Ear-tipped resident queen of AIKOL courtyard. Loves chin scratches.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("tortie"),
-    pixel_style: "16px · terracotta",
+    pixel_avatar_url: "/sprites/tortie.svg",
+    pixel_style: "Tortie",
     status: "campus_resident",
     spotter_name: "AIKOL Cat Care",
     last_seen_at: hoursAgo(4),
@@ -410,14 +409,16 @@ export const SEED_CATS: Cat[] = [
     favorite_food: "Any kibble",
     health_notes: "New face around KENMS walkway — super friendly, check for ear-tip on next sighting.",
     original_image_url: null,
-    pixel_avatar_url: createPixelCatSprite("oyen"),
-    pixel_style: "16px · iium-teal",
+    pixel_avatar_url: "/sprites/ear_tipped_tnr.svg",
+    pixel_style: "TNR Veteran",
     status: "campus_resident",
     spotter_name: "Bro Iqbal · KENMS",
     last_seen_at: hoursAgo(6),
     created_at: daysAgo(2),
   },
 ];
+
+export const SEED_CAT_PHOTOS: CatPhoto[] = [];
 
 export const SEED_ANNOUNCEMENTS: Announcement[] = [
   {
@@ -429,7 +430,7 @@ export const SEED_ANNOUNCEMENTS: Announcement[] = [
     cat_id: "cat-teh-tarik",
     checkpoint_id: "cp-mahallah-ali",
     image_url: null,
-    pixel_avatar_url: createPixelCatSprite("bicolor_ginger"),
+    pixel_avatar_url: "/sprites/bicolor_ginger.svg",
     contact_info: "Telegram @mrc_ali_cats · 019-XXX-4210",
     author_name: "MRC Ali Volunteers",
     status: "active",
@@ -444,7 +445,7 @@ export const SEED_ANNOUNCEMENTS: Announcement[] = [
     cat_id: "cat-latte-aminah",
     checkpoint_id: "cp-mahallah-aminah",
     image_url: null,
-    pixel_avatar_url: createPixelCatSprite("cream_kitten"),
+    pixel_avatar_url: "/sprites/cream_kitten.svg",
     contact_info: "Telegram @iiumcatclub · Mahallah Aminah",
     author_name: "Sis Maryam · Aminah",
     status: "active",
@@ -459,7 +460,7 @@ export const SEED_ANNOUNCEMENTS: Announcement[] = [
     cat_id: "cat-comot-kenms",
     checkpoint_id: "cp-kenms-atrium",
     image_url: null,
-    pixel_avatar_url: createPixelCatSprite("oyen"),
+    pixel_avatar_url: "/sprites/ear_tipped_tnr.svg",
     contact_info: "Telegram @iqbal_kenms",
     author_name: "Bro Iqbal · KENMS",
     status: "active",
@@ -474,7 +475,7 @@ export const SEED_ANNOUNCEMENTS: Announcement[] = [
     cat_id: "cat-mochi-hs",
     checkpoint_id: "cp-kirkhs-hs-cafe",
     image_url: null,
-    pixel_avatar_url: createPixelCatSprite("white_fluff"),
+    pixel_avatar_url: "/sprites/white_fluff.svg",
     contact_info: "Telegram @aisyah_hs · IIUM Cat Club",
     author_name: "Sis Aisyah · HS",
     status: "active",

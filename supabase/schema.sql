@@ -64,7 +64,17 @@ create table if not exists public.announcements (
   constraint chk_announcements_desc_len check (char_length(description) <= 3000)
 );
 
--- 4. Feeding Logs (tracks recent checkpoint refills)
+-- 4. Cat Photo Gallery (community uploads per cat)
+create table if not exists public.cat_photos (
+  id uuid primary key default gen_random_uuid(),
+  cat_id uuid not null references public.cats(id) on delete cascade,
+  image_url text not null,
+  caption text not null default '' check (char_length(caption) <= 300),
+  uploaded_by text not null default 'IIUM Student' check (char_length(trim(uploaded_by)) between 1 and 80),
+  created_at timestamptz not null default now()
+);
+
+-- 5. Feeding Logs (tracks recent checkpoint refills)
 create table if not exists public.feeding_logs (
   id uuid primary key default gen_random_uuid(),
   checkpoint_id uuid not null references public.checkpoints(id) on delete cascade,
@@ -80,18 +90,23 @@ create index if not exists idx_cats_status on public.cats(status);
 create index if not exists idx_announcements_cat on public.announcements(cat_id);
 create index if not exists idx_announcements_checkpoint on public.announcements(checkpoint_id);
 create index if not exists idx_announcements_type_status on public.announcements(type, status);
+create index if not exists idx_cat_photos_cat on public.cat_photos(cat_id, created_at desc);
 create index if not exists idx_feeding_logs_checkpoint on public.feeding_logs(checkpoint_id);
 
 -- Explicit Data API grants (column-level UPDATE lockdown for anon on checkpoints)
 grant select on public.checkpoints to anon;
 grant update (food_status, last_fed_at, last_fed_by) on public.checkpoints to anon;
 grant select, insert, update, delete on public.checkpoints to authenticated;
-grant select, insert, update on public.cats to anon, authenticated;
+grant select, insert on public.cats to anon;
+grant select, insert, update, delete on public.cats to authenticated;
+grant select, insert on public.cat_photos to anon, authenticated;
+grant delete on public.cat_photos to authenticated;
 grant select, insert, update on public.announcements to anon, authenticated;
 grant select, insert on public.feeding_logs to anon, authenticated;
 
 alter table public.checkpoints enable row level security;
 alter table public.cats enable row level security;
+alter table public.cat_photos enable row level security;
 alter table public.announcements enable row level security;
 alter table public.feeding_logs enable row level security;
 
@@ -114,11 +129,16 @@ create policy "Admin full update checkpoints"
   on public.checkpoints for update
   to authenticated
   using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-  with check ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  with check (
+    (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+    and char_length(trim(name)) between 1 and 120
+    and lat between -90 and 90
+    and lng between -180 and 180
+  );
 
 create policy "Community update checkpoint feeding status"
   on public.checkpoints for update
-  to anon, authenticated
+  to anon
   using (true)
   with check (food_status in ('stocked', 'low', 'needs_refill'));
 
@@ -137,11 +157,34 @@ create policy "Community insert cats"
   to anon, authenticated
   with check (char_length(trim(name)) between 1 and 80 and friendliness between 1 and 5);
 
-create policy "Community update cats"
+create policy "Admin update cats"
   on public.cats for update
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  with check (
+    (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+    and char_length(trim(name)) between 1 and 80
+  );
+
+create policy "Admin delete cats"
+  on public.cats for delete
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+create policy "Public read cat_photos"
+  on public.cat_photos for select
   to anon, authenticated
-  using (true)
-  with check (char_length(trim(name)) between 1 and 80);
+  using (true);
+
+create policy "Community insert cat_photos"
+  on public.cat_photos for insert
+  to anon, authenticated
+  with check (char_length(trim(image_url)) > 0);
+
+create policy "Admin delete cat_photos"
+  on public.cat_photos for delete
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
 
 create policy "Public read announcements"
   on public.announcements for select
@@ -217,6 +260,14 @@ create policy "Community upload cat-photos"
   on storage.objects for insert
   to anon, authenticated
   with check (bucket_id = 'cat-photos');
+
+create policy "Admin delete cat-photos"
+  on storage.objects for delete
+  to authenticated
+  using (
+    bucket_id = 'cat-photos'
+    and (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+  );
 
 create policy "Public read cat-avatars"
   on storage.objects for select
