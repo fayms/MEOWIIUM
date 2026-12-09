@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-10 00:37`
+- **Last Updated:** `2026-12-10 00:47`
 
 ---
 
@@ -12,8 +12,8 @@
 ### Current Focus
 - **Active Phase:** Phase 4 / Phase 5 Pre-Release Readiness (`P4-T3` Audit & `P5-T2` Human Lead UAT Sign-off)
 - **Active Owner / Skill:** Human Lead + `policy-governance` / `deploy-github-vercel`
-- **Latest Live Production:** Commit `90ab4ec` deployed `READY` on Vercel (`dpl_C9AUbua9WPAE2coU5ZiKFwJGidqp`, `https://meowiium.vercel.app`, `HTTP 200 OK`). Local workspace holds verified `P3-T2` unit tests (`20/20`), `P3-T3` Draco `.glb` optimization (`1,422.8 KB` → `121.1 KB`), and `/prep_release` artifacts (`CICD_PIPELINE.md`, `UAT_PLAN.md`, `ACHIEVEMENTS.md`).
-- **Next Immediate Action:** Resolve the 4 release blockers below, push `P3-T2` / `P3-T3` / `/prep_release` changes via `deploy-github-vercel`, execute `P5-T2` UAT in `docs/project-os/UAT_PLAN.md`, and promote to `v1.0.0`.
+- **Latest Live Production:** Commit `98c82e8` deployed `READY` on Vercel (`dpl_GusDsupX1AETvkGGesGH5SsqgmnK`, `https://meowiium.vercel.app`, `HTTP 200 OK`) — includes `P3-T2` unit tests (`20/20`), `P3-T3` Draco `.glb` compression (`1,422.8 KB` → `121.1 KB`), and `/prep_release` docs (`CICD_PIPELINE.md`, `UAT_PLAN.md`, `ACHIEVEMENTS.md`).
+- **Next Immediate Action:** Human Lead decision on `P4-T3` (`next@16` CVE upgrade vs waiver), enable Auth Leaked Password Protection + external OAuth/Telegram/Vercel env vars, and sign off `P5-T2` UAT & Phase 3 Gate.
 
 ### Active Blockers
 - **`P4-T3` Production CVE (`npm audit --omit=dev --audit-level=high`):** `postcss <=8.5.22` (`high` severity nested under `next@15.5.29`; fix suggests breaking upgrade to `next@16.5.1`) + **Supabase Auth Leaked Password Protection** disabled in Auth settings.

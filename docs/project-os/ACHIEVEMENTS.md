@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-10 00:37`
+- **Last Updated:** `2026-12-10 00:47`
 
 ## 1. Completed Milestones
 
@@ -28,6 +28,7 @@
 | 2026-12-10 | Phase 3 (`P3-T2`) | Added Vitest unit test suite (5 suites, 20 tests covering `utils`, `geo`, `cat-sprites`, `map-quality`, `telegram-auth` + `/api/auth/telegram`, and `repository` local demo fallback CRUD) wired into GitHub Actions `ci.yml` | Implementation Agent | `vitest.config.mts`, `src/lib/__tests__/`, `.github/workflows/ci.yml`, `package.json` |
 | 2026-12-10 | Phase 3 (`P3-T3`) | Fixed Windows path/shell handling in `scripts/optimize-models.mjs` and Draco-compressed all 19 `.glb` campus landmarks (`1,422.8 KB` → `121.1 KB`, `-91.5%`); verified live `/draco/` browser decoding at `1280×800` with `0` console/WebGL errors | Implementation Agent | `scripts/optimize-models.mjs`, `public/models/*.glb`, `public/draco/` |
 | 2026-12-10 | Phase 5 (`P5-T1` / `/prep_release`) | Executed `/prep_release` Tracks A–C: added `npm test` to `release.yml`, updated `CICD_PIPELINE.md`, authored `docs/project-os/UAT_PLAN.md`, audited prod dependencies (`npm audit`), and emitted NO-GO Release Readiness verdict | `cicd-engineer`, `uat-coordinator`, `achievement-logger`, `timeline-tracker` | `.github/workflows/release.yml`, `docs/project-os/CICD_PIPELINE.md`, `docs/project-os/UAT_PLAN.md`, `docs/project-os/PROGRESS_DASHBOARD.md` |
+| 2026-12-10 | Deployment | Pushed commit `98c82e8` (`P3-T2` unit tests + `P3-T3` Draco `.glb` models + `/prep_release` docs) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_GusDsupX1AETvkGGesGH5SsqgmnK` to `https://meowiium.vercel.app` (`READY`) | `deploy-github-vercel` | GitHub `98c82e8`, `https://meowiium.vercel.app` |
 
 ## 2. Semantic Changelog
 
