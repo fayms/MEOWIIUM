@@ -1,22 +1,25 @@
 # Project-OS Progress Dashboard
 
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
-- **Overall Progress:** `[██████░░░░] 63%` *(12 of 19 atomic WBS tasks complete)*
+- **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-10 00:17`
+- **Last Updated:** `2026-12-10 00:37`
 
 ---
 
 ## Current Focus & Active Blockers
 
 ### Current Focus
-- **Active Phase:** Phase 3 — Core Implementation (`UNLOCKED`)
-- **Active Owner / Skill:** Implementation Agents (`P3-T2`, `P3-T3`) or Release Readiness (`/prep_release`)
-- **Latest Live Production:** Commit `90ab4ec` deployed `READY` on Vercel (`dpl_C9AUbua9WPAE2coU5ZiKFwJGidqp`, `https://meowiium.vercel.app`, `HTTP 200 OK`) after applying `beta_explorer_user_profiles` migration on live Supabase (`sxiyqurwaxliusegwkqm`).
-- **Next Immediate Action:** Add Google OAuth Client ID/Secret + redirect URLs in Supabase Dashboard, run BotFather `/setdomain`, populate `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel, and execute `P3-T2` unit tests or `/prep_release`.
+- **Active Phase:** Phase 4 / Phase 5 Pre-Release Readiness (`P4-T3` Audit & `P5-T2` Human Lead UAT Sign-off)
+- **Active Owner / Skill:** Human Lead + `policy-governance` / `deploy-github-vercel`
+- **Latest Live Production:** Commit `90ab4ec` deployed `READY` on Vercel (`dpl_C9AUbua9WPAE2coU5ZiKFwJGidqp`, `https://meowiium.vercel.app`, `HTTP 200 OK`). Local workspace holds verified `P3-T2` unit tests (`20/20`), `P3-T3` Draco `.glb` optimization (`1,422.8 KB` → `121.1 KB`), and `/prep_release` artifacts (`CICD_PIPELINE.md`, `UAT_PLAN.md`, `ACHIEVEMENTS.md`).
+- **Next Immediate Action:** Resolve the 4 release blockers below, push `P3-T2` / `P3-T3` / `/prep_release` changes via `deploy-github-vercel`, execute `P5-T2` UAT in `docs/project-os/UAT_PLAN.md`, and promote to `v1.0.0`.
 
 ### Active Blockers
-- External OAuth/Bot secrets (`NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, Google OAuth credentials) needed in Supabase/Vercel dashboards to activate Google/Telegram login buttons in Explorer Sign-In.
+- **`P4-T3` Production CVE (`npm audit --omit=dev --audit-level=high`):** `postcss <=8.5.22` (`high` severity nested under `next@15.5.29`; fix suggests breaking upgrade to `next@16.5.1`) + **Supabase Auth Leaked Password Protection** disabled in Auth settings.
+- **External OAuth/Bot Secrets:** Google OAuth Client ID/Secret + redirect URLs in Supabase Dashboard (`sxiyqurwaxliusegwkqm`), Telegram `@BotFather` `/setdomain`, and `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel project settings.
+- **`P5-T2` Stakeholder UAT Sign-off:** `docs/project-os/UAT_PLAN.md` authored (`P5-T1` complete), awaiting Human Lead execution & `GO` decision.
+- **`P6-T1` Public Student Access:** Disable Vercel Deployment Protection (`ssoProtection`) in Vercel Project Settings for public `meowiium.vercel.app` access and connect GitHub auto-deploy.
 
 ---
 
@@ -29,9 +32,9 @@
 | **0: Discovery** | `[APPROVED]` | `masterplan-architect` | 100% | `[██████████]` | `docs/project-os/MASTERPLAN.md`, `docs/project-os/PLAN_OF_ACTIONS.md` |
 | **1: Architecture & Specs** | `[APPROVED]` | `system-architect` | 100% | `[██████████]` | `docs/project-os/ARCHITECTURE.md`, `docs/project-os/ADRs/ADR-001`..`004` |
 | **2: Policies & CI/CD Setup** | `[APPROVED]` | `policy-governance`, `collaboration-manager`, `cicd-engineer` | 100% | `[██████████]` | `POLICIES.md`, `COLLABORATION.md`, `CICD_PIPELINE.md` & `.github/workflows/` |
-| **3: Core Implementation** | `[IN PROGRESS]` | Implementation Agents | 33% | `[███░░░░░░░]` | `P3-T1` complete; `P3-T2` unit tests & `P3-T3` Draco `.glb` compression unlocked |
-| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 67% | `[███████░░░]` | `hardening-migration.sql`, CSP, WebGL cleanup done (`2/3`); CI SAST + Auth Leaked Password Protection pending |
-| **5: UAT & Sign-off** | `[NOT STARTED]` | `uat-coordinator` | 0% | `[░░░░░░░░░░]` | `docs/project-os/UAT_PLAN.md` (Signed `GO`) |
+| **3: Core Implementation** | `[IN PROGRESS]` | Implementation Agents | 100% | `[██████████]` | `P3-T1`, `P3-T2` (`20` tests), & `P3-T3` (`-91.5%` Draco `.glb`) complete; ready for `[APPROVED]` sign-off |
+| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 67% | `[███████░░░]` | `hardening-migration.sql`, CSP, WebGL cleanup done (`2/3`); `P4-T3` `postcss` CVE & Auth Leaked Password Protection pending |
+| **5: UAT & Sign-off** | `[IN PROGRESS]` | `uat-coordinator` | 50% | `[█████░░░░░]` | `docs/project-os/UAT_PLAN.md` authored (`P5-T1`); awaiting `P5-T2` Human Lead execution & `GO` sign-off |
 | **6: Production Release & Retrospective** | `[NOT STARTED]` | `cicd-engineer`, `achievement-logger` | 0% | `[░░░░░░░░░░]` | Public `meowiium.vercel.app` launch, `v1.0.0` tag & `docs/project-os/ACHIEVEMENTS.md` |
 
 ---
@@ -61,17 +64,18 @@ gantt
 
     section Phase 3: Core Implementation
     Core 3D Atlas & Pixel Studio (v1)   :done, p3a, 2026-12-07, 2d
-    Unit Tests & Draco GLB Compression  :active, p3b, 2026-12-09, 3d
+    Unit Tests & Draco GLB Compression  :done, p3b, 2026-12-09, 2d
 
     section Phase 4: Security & Perf Audit
     Supabase Hardening, CSP & WebGL Fix :done, p4a, 2026-12-07, 2d
-    CI SAST & Auth Password Protection  :p4b, after p2c, 1d
+    CI SAST & Auth Password Protection  :active, p4b, after p2c, 1d
 
     section Phase 5: UAT & Sign-off
-    Business UAT Execution & Sign-off   :p5a, after p3b, 2d
+    Author UAT Plan & Readiness Check   :done, p5a, 2026-12-10, 1d
+    Business UAT Execution & Sign-off   :active, p5b, after p5a, 2d
 
     section Phase 6: Release & Retro
-    Public Production Launch & Rollback :p6a, after p5a, 1d
+    Public Production Launch & Rollback :p6a, after p5b, 1d
     v1.0.0 Changelog & Post-Release Retro :p6b, after p6a, 1d
 ```
 

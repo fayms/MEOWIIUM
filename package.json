@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "test": "vitest run",
     "optimize:models": "node scripts/optimize-models.mjs"
   },
   "dependencies": {
@@ -38,6 +39,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.3",
     "tailwindcss": "^4.1.13",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "vitest": "^5.1.2"
   }
 }

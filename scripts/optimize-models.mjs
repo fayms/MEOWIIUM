@@ -24,8 +24,8 @@ let totalBefore = 0;
 let totalAfter = 0;
 
 for (const file of files) {
-  const inputPath = path.join(modelsDir, file);
-  const tempPath = path.join(modelsDir, `${file}.draco.tmp.glb`);
+  const inputPath = path.join("public", "models", file);
+  const tempPath = path.join("public", "models", `${file}.draco.tmp.glb`);
   const beforeBytes = fs.statSync(inputPath).size;
   totalBefore += beforeBytes;
 
@@ -42,7 +42,7 @@ for (const file of files) {
         "--compress",
         "draco",
       ],
-      { stdio: "inherit" }
+      { stdio: "inherit", shell: process.platform === "win32" }
     );
 
     if (fs.existsSync(tempPath)) {

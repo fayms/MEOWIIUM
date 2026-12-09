@@ -1,6 +1,6 @@
 # Plan of Actions (WBS: Phases 0–6)
 
-- **Last Updated:** 2026-12-08
+- **Last Updated:** 2026-12-10
 - **Active Phase:** Phase 3 — Core Implementation (UNLOCKED)
 
 ## Phase 0: Discovery
@@ -30,8 +30,8 @@
 | Task ID | Task Description | Assigned Skill / Owner | Dependencies | Deliverable | Status |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | P3-T1 | Deliver core Next.js + MapLibre + Three.js 3D campus atlas, pixel avatar studio, and Supabase layer | Implementation Agent | Baseline v1 / Gate Unlock | `src/`, `public/`, `supabase/` | `[x]` |
-| P3-T2 | Add automated unit tests for `pixelate.ts`, `utils.ts`, and `repository.ts` fallback logic | Implementation Agent | P1-T3, P2-T4 (`[APPROVED]`) | Automated test suite in CI | `[ ]` |
-| P3-T3 | Apply Draco compression to `public/models/*.glb` and wire self-hosted `DRACOLoader` | Implementation Agent | P1-T3, P2-T4 (`[APPROVED]`) | Compressed `.glb` assets + loader | `[ ]` |
+| P3-T2 | Add automated unit tests for `utils.ts`, `geo.ts`, `cat-sprites.ts`, `map-quality.ts`, `telegram-auth.ts`, and `repository.ts` fallback logic | Implementation Agent | P1-T3, P2-T4 (`[APPROVED]`) | Automated Vitest suite in CI (`npm test`) | `[x]` |
+| P3-T3 | Apply Draco compression to `public/models/*.glb` and wire self-hosted `DRACOLoader` | Implementation Agent | P1-T3, P2-T4 (`[APPROVED]`) | Compressed `.glb` assets + loader (`1,422.8 KB` → `121.1 KB`) | `[x]` |
 
 ## Phase 4: Security & Performance Audit
 | Task ID | Task Description | Assigned Skill / Owner | Dependencies | Deliverable | Status |
@@ -43,7 +43,7 @@
 ## Phase 5: UAT & Sign-off
 | Task ID | Task Description | Assigned Skill / Owner | Dependencies | Deliverable | Status |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| P5-T1 | Author business UAT scenarios, edge-case matrix, defect SLAs, and sign-off checklist | `uat-coordinator` | P4-T3 | `docs/project-os/UAT_PLAN.md` | `[ ]` |
+| P5-T1 | Author business UAT scenarios, edge-case matrix, defect SLAs, and sign-off checklist | `uat-coordinator` | P4-T3 *(pre-authored via `/prep_release`)* | `docs/project-os/UAT_PLAN.md` | `[x]` |
 | P5-T2 | Execute UAT on public production/staging URL (mobile + desktop, admin + community flows) | Human Lead / `uat-coordinator` | P5-T1 | Signed `GO` in `UAT_PLAN.md` | `[ ]` |
 
 ## Phase 6: Production Release & Retrospective

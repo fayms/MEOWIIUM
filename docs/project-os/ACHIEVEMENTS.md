@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-10 00:17`
+- **Last Updated:** `2026-12-10 00:37`
 
 ## 1. Completed Milestones
 
@@ -25,6 +25,9 @@
 | 2026-12-10 | Phase 3 (Beta Explorer & Mobile Overhaul) | Added Google + Telegram (`/api/auth/telegram` `HMAC-SHA256`) explorer auth (`user_profiles` RLS), Male/Female Three.js explorer avatars, `zoom: 20.5` chase camera (`pitch: 60`), 40m pulsing ground radar ring, 150m `NearbyCatsRadar`, removed Hungry/logged-out Nearby panels, and overhauled `< 768px` mobile top bar & `72dvh` thumb-zone bottom sheets | Implementation Agent | `supabase/beta-explorer-migration.sql`, `src/app/api/auth/telegram/route.ts`, `src/components/auth/user-auth-dialog.tsx`, `src/lib/user-avatar-3d.ts`, `src/components/radar/nearby-cats-radar.tsx`, `src/components/meow-iium-app.tsx` |
 | 2026-12-10 | Live Migration | Applied `beta_explorer_user_profiles` to live Supabase (`sxiyqurwaxliusegwkqm`) and verified `public.user_profiles` RLS policies & CHECK constraint | DevOps / Supabase MCP | Live `sxiyqurwaxliusegwkqm.public.user_profiles` |
 | 2026-12-10 | Deployment | Pushed commit `90ab4ec` (`3D perf + Beta Explorer + mobile overhaul`) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_C9AUbua9WPAE2coU5ZiKFwJGidqp` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK`) | `deploy-github-vercel` | GitHub `90ab4ec`, `https://meowiium.vercel.app` |
+| 2026-12-10 | Phase 3 (`P3-T2`) | Added Vitest unit test suite (5 suites, 20 tests covering `utils`, `geo`, `cat-sprites`, `map-quality`, `telegram-auth` + `/api/auth/telegram`, and `repository` local demo fallback CRUD) wired into GitHub Actions `ci.yml` | Implementation Agent | `vitest.config.mts`, `src/lib/__tests__/`, `.github/workflows/ci.yml`, `package.json` |
+| 2026-12-10 | Phase 3 (`P3-T3`) | Fixed Windows path/shell handling in `scripts/optimize-models.mjs` and Draco-compressed all 19 `.glb` campus landmarks (`1,422.8 KB` → `121.1 KB`, `-91.5%`); verified live `/draco/` browser decoding at `1280×800` with `0` console/WebGL errors | Implementation Agent | `scripts/optimize-models.mjs`, `public/models/*.glb`, `public/draco/` |
+| 2026-12-10 | Phase 5 (`P5-T1` / `/prep_release`) | Executed `/prep_release` Tracks A–C: added `npm test` to `release.yml`, updated `CICD_PIPELINE.md`, authored `docs/project-os/UAT_PLAN.md`, audited prod dependencies (`npm audit`), and emitted NO-GO Release Readiness verdict | `cicd-engineer`, `uat-coordinator`, `achievement-logger`, `timeline-tracker` | `.github/workflows/release.yml`, `docs/project-os/CICD_PIPELINE.md`, `docs/project-os/UAT_PLAN.md`, `docs/project-os/PROGRESS_DASHBOARD.md` |
 
 ## 2. Semantic Changelog
 
@@ -40,6 +43,8 @@
 - Root MIT `LICENSE`, OpenStreetMap ODbL attribution badge, and photo upload rights consent notices.
 - Mobile-responsive layout across phones (`360px`–`430px`): `viewportFit: "cover"`, `100dvh` layout, non-colliding top HUD, single-row swipeable zone filters, mobile Missing Cat banner, compact mobile 3D/Terrain/Style popover, bottom-sheet Checkpoint Drawer with mobile `flyTo` centering, and safe-area-aware action dock & dialogs.
 - Role-based Admin Controls (`supabase/feature-update-migration.sql` + `cat_photos`), public Cat Photo Gallery with Lightbox & image uploader, collapsible Campus Area–grouped Meowdex Cat Index, and 8 new IIUM-themed pixel sprite SVGs (18 total presets in `src/lib/cat-sprites.ts`) replacing runtime canvas pixelation.
+- **Beta Explorer Mode & Mobile Overhaul:** Google OAuth + Telegram (`POST /api/auth/telegram` `HMAC-SHA256`) authentication (`supabase/beta-explorer-migration.sql` `public.user_profiles`), procedural Three.js Male/Female campus avatars, `zoom: 20.5` chase camera (`pitch: 60`), 40m pulsing ground radar ring, 150m `NearbyCatsRadar`, removal of Hungry / logged-out Nearby panels, and `< 768px` compact single-row HUD + `72dvh` thumb-zone bottom sheets.
+- **Automated Testing & Release Governance:** Vitest unit test suite (`5` suites, `20` passing tests) wired into `.github/workflows/ci.yml` & `release.yml`, plus UAT Plan (`docs/project-os/UAT_PLAN.md`).
 
 #### Performance
 - Code-split `IiumCatMap` via `next/dynamic(..., { ssr: false })` and `iium-3d-world-layer.ts` via dynamic `import()`, reducing `/` First Load JS to `258 kB`.
@@ -59,6 +64,7 @@
 | 2026-12-07 | Security | Eliminated Stored SVG XSS vector & broad anonymous checkpoint updates | `image/svg+xml` allowed in `cat-avatars`; full table `UPDATE` for `anon` | Raster-only (`png`/`webp`), column-level `UPDATE` + `SECURITY DEFINER` trigger | Supabase `get_advisors(security)`: 0 DB/RLS lints |
 | 2026-12-08 | Security | Deployed production HTTP security headers + scoped CSP | No custom security headers | CSP + `nosniff` + `DENY` + `strict-origin-when-cross-origin` + HSTS | `vercel curl https://meowiium.vercel.app -- -I` (`200 OK`) |
 | 2026-12-09 | Performance | Removed 3D DEM terrain, idle RAF repaint loop, per-object traffic/walker draw calls (~110), and added DPR cap + quality modes | Unconditional `triggerRepaint()` idle loop + ~110 dynamic prop meshes + unthrottled DPR + AWS DEM tiles | 0 idle repaints in Performance/Balanced; batched water (2) & campus plinths (1); 5 instanced prop draw calls; DPR capped (`1`/`1.5`/`2`) | `npm run build` (`258 kB` First Load JS) & `localhost:3000` check (`0` AWS requests, `0` errors) |
+| 2026-12-10 | Performance | Draco mesh compression + dedup/prune/weld across all 19 `.glb` campus landmarks (`npm run optimize:models`) | `1,456,928` bytes (`1,422.8 KB`; `shas-mosque.glb` `481.8 KB`) | `124,032` bytes (`121.1 KB`, `-91.5%`; `shas-mosque.glb` `19.5 KB`, `-96.0%`) | `npm run optimize:models` + live browser `/draco/` decode test (`0` console/WebGL errors, `200 OK`) |
 
 ## 4. Post-Mortem Lessons Learned
 
