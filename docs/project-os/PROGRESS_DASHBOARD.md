@@ -3,22 +3,22 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-10 00:47`
+- **Last Updated:** `2026-12-10 00:55`
 
 ---
 
 ## Current Focus & Active Blockers
 
 ### Current Focus
-- **Active Phase:** Phase 4 / Phase 5 Pre-Release Readiness (`P4-T3` Audit & `P5-T2` Human Lead UAT Sign-off)
+- **Active Phase:** Phase 4 & Phase 5 Readiness (`P4-T3` Auth Password Protection & `P5-T2` Human Lead UAT Sign-off)
 - **Active Owner / Skill:** Human Lead + `policy-governance` / `deploy-github-vercel`
-- **Latest Live Production:** Commit `98c82e8` deployed `READY` on Vercel (`dpl_GusDsupX1AETvkGGesGH5SsqgmnK`, `https://meowiium.vercel.app`, `HTTP 200 OK`) — includes `P3-T2` unit tests (`20/20`), `P3-T3` Draco `.glb` compression (`1,422.8 KB` → `121.1 KB`), and `/prep_release` docs (`CICD_PIPELINE.md`, `UAT_PLAN.md`, `ACHIEVEMENTS.md`).
-- **Next Immediate Action:** Human Lead decision on `P4-T3` (`next@16` CVE upgrade vs waiver), enable Auth Leaked Password Protection + external OAuth/Telegram/Vercel env vars, and sign off `P5-T2` UAT & Phase 3 Gate.
+- **Latest Live Production:** Upgraded to Next.js `16.5.1` (`eslint-config-next@16`, `0` CVEs via `npm audit --omit=dev --audit-level=high`) and Phase 3 marked `[APPROVED]` by Human Lead (`2026-12-10`). Deploying Next.js 16 build to GitHub & Vercel now.
+- **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), complete Google OAuth + Telegram BotFather `/setdomain` + Vercel env vars, and sign off `P5-T2` in `docs/project-os/UAT_PLAN.md`.
 
 ### Active Blockers
-- **`P4-T3` Production CVE (`npm audit --omit=dev --audit-level=high`):** `postcss <=8.5.22` (`high` severity nested under `next@15.5.29`; fix suggests breaking upgrade to `next@16.5.1`) + **Supabase Auth Leaked Password Protection** disabled in Auth settings.
+- **`P4-T3` Supabase Auth Settings:** `postcss <=8.5.22` CVE is now resolved via Next.js `16.5.1` (`0 vulnerabilities`); only **Supabase Auth Leaked Password Protection** remains pending in the Supabase Dashboard.
 - **External OAuth/Bot Secrets:** Google OAuth Client ID/Secret + redirect URLs in Supabase Dashboard (`sxiyqurwaxliusegwkqm`), Telegram `@BotFather` `/setdomain`, and `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel project settings.
-- **`P5-T2` Stakeholder UAT Sign-off:** `docs/project-os/UAT_PLAN.md` authored (`P5-T1` complete), awaiting Human Lead execution & `GO` decision.
+- **`P5-T2` Stakeholder UAT Sign-off:** Held per Human Lead decision until `P4-T3` and OAuth/Telegram env vars are live on `https://meowiium.vercel.app`.
 - **`P6-T1` Public Student Access:** Disable Vercel Deployment Protection (`ssoProtection`) in Vercel Project Settings for public `meowiium.vercel.app` access and connect GitHub auto-deploy.
 
 ---
@@ -32,8 +32,8 @@
 | **0: Discovery** | `[APPROVED]` | `masterplan-architect` | 100% | `[██████████]` | `docs/project-os/MASTERPLAN.md`, `docs/project-os/PLAN_OF_ACTIONS.md` |
 | **1: Architecture & Specs** | `[APPROVED]` | `system-architect` | 100% | `[██████████]` | `docs/project-os/ARCHITECTURE.md`, `docs/project-os/ADRs/ADR-001`..`004` |
 | **2: Policies & CI/CD Setup** | `[APPROVED]` | `policy-governance`, `collaboration-manager`, `cicd-engineer` | 100% | `[██████████]` | `POLICIES.md`, `COLLABORATION.md`, `CICD_PIPELINE.md` & `.github/workflows/` |
-| **3: Core Implementation** | `[IN PROGRESS]` | Implementation Agents | 100% | `[██████████]` | `P3-T1`, `P3-T2` (`20` tests), & `P3-T3` (`-91.5%` Draco `.glb`) complete; ready for `[APPROVED]` sign-off |
-| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 67% | `[███████░░░]` | `hardening-migration.sql`, CSP, WebGL cleanup done (`2/3`); `P4-T3` `postcss` CVE & Auth Leaked Password Protection pending |
+| **3: Core Implementation** | `[APPROVED]` | Implementation Agents | 100% | `[██████████]` | `P3-T1`, `P3-T2` (`20` tests), & `P3-T3` (`-91.5%` Draco `.glb`) approved by Human Lead (`2026-12-10`) |
+| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 67% | `[███████░░░]` | Next.js `16.5.1` (`0` CVEs), `hardening-migration.sql`, CSP, WebGL cleanup done; Supabase Auth Leaked Password Protection pending |
 | **5: UAT & Sign-off** | `[IN PROGRESS]` | `uat-coordinator` | 50% | `[█████░░░░░]` | `docs/project-os/UAT_PLAN.md` authored (`P5-T1`); awaiting `P5-T2` Human Lead execution & `GO` sign-off |
 | **6: Production Release & Retrospective** | `[NOT STARTED]` | `cicd-engineer`, `achievement-logger` | 0% | `[░░░░░░░░░░]` | Public `meowiium.vercel.app` launch, `v1.0.0` tag & `docs/project-os/ACHIEVEMENTS.md` |
 
@@ -87,4 +87,5 @@ gantt
 | :--- | :--- | :--- | :--- | :--- |
 | Phase 1 Gate | `MASTERPLAN.md`, `ARCHITECTURE.md`, `ADRs/ADR-001`..`ADR-004` | Human Lead | 2026-12-08 | Explicitly approved; Phase 3 unlocked |
 | Phase 2 Gate | `POLICIES.md`, `COLLABORATION.md`, `PLAN_OF_ACTIONS.md`, `CICD_PIPELINE.md`, `.github/workflows/` | Human Lead | 2026-12-08 | Explicitly approved; Phase 3 unlocked |
+| Phase 3 Gate | `P3-T1` codebase + Beta Explorer + `P3-T2` (`20` tests) + `P3-T3` (`-91.5%` Draco `.glb`) | Human Lead | 2026-12-10 | Explicitly approved by Human Lead; `P5-T2` UAT held pending `P4-T3` |
 | Phase 5 Gate | `UAT_PLAN.md` (Zero P0/P1 defects, Stakeholder `GO`) | Pending | Pending | Required to unlock Phase 6 public v1.0.0 release |

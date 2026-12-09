@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-10 00:47`
+- **Last Updated:** `2026-12-10 00:55`
 
 ## 1. Completed Milestones
 
@@ -29,6 +29,7 @@
 | 2026-12-10 | Phase 3 (`P3-T3`) | Fixed Windows path/shell handling in `scripts/optimize-models.mjs` and Draco-compressed all 19 `.glb` campus landmarks (`1,422.8 KB` → `121.1 KB`, `-91.5%`); verified live `/draco/` browser decoding at `1280×800` with `0` console/WebGL errors | Implementation Agent | `scripts/optimize-models.mjs`, `public/models/*.glb`, `public/draco/` |
 | 2026-12-10 | Phase 5 (`P5-T1` / `/prep_release`) | Executed `/prep_release` Tracks A–C: added `npm test` to `release.yml`, updated `CICD_PIPELINE.md`, authored `docs/project-os/UAT_PLAN.md`, audited prod dependencies (`npm audit`), and emitted NO-GO Release Readiness verdict | `cicd-engineer`, `uat-coordinator`, `achievement-logger`, `timeline-tracker` | `.github/workflows/release.yml`, `docs/project-os/CICD_PIPELINE.md`, `docs/project-os/UAT_PLAN.md`, `docs/project-os/PROGRESS_DASHBOARD.md` |
 | 2026-12-10 | Deployment | Pushed commit `98c82e8` (`P3-T2` unit tests + `P3-T3` Draco `.glb` models + `/prep_release` docs) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_GusDsupX1AETvkGGesGH5SsqgmnK` to `https://meowiium.vercel.app` (`READY`) | `deploy-github-vercel` | GitHub `98c82e8`, `https://meowiium.vercel.app` |
+| 2026-12-10 | Phase 3 (`[APPROVED]`) & Phase 4 CVE Fix | Human Lead explicitly approved Phase 3 (`100%` complete); upgraded `next@16.5.1` & `eslint-config-next@16`, resolving `postcss <=8.5.22` High CVE (`0` production vulnerabilities), passing `20/20` tests, `eslint`, `tsc`, `next build`, and Next 16 browser smoke check | Implementation Agent / Human Lead | `package.json`, `eslint.config.mjs`, `tsconfig.json`, `docs/project-os/PROGRESS_DASHBOARD.md` |
 
 ## 2. Semantic Changelog
 
@@ -55,6 +56,7 @@
 #### Security
 - Applied `supabase/hardening-migration.sql`: table-level `CHECK` constraints, column-level `UPDATE (food_status, last_fed_at, last_fed_by)` lockdown for `anon`, `SECURITY DEFINER` feeding-log sync trigger (`trg_sync_checkpoint_on_feeding_log`), and raster-only MIME restriction (`image/png`, `image/webp`) on `cat-avatars` preventing Stored SVG XSS.
 - Configured `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin` in `next.config.ts`.
+- Upgraded `next` & `eslint-config-next` to `16.5.1`, resolving `postcss <=8.5.22` high/moderate advisories (`npm audit --omit=dev --audit-level=high` clean: `0 vulnerabilities`).
 
 ## 3. Performance & Security Wins
 
@@ -66,6 +68,7 @@
 | 2026-12-08 | Security | Deployed production HTTP security headers + scoped CSP | No custom security headers | CSP + `nosniff` + `DENY` + `strict-origin-when-cross-origin` + HSTS | `vercel curl https://meowiium.vercel.app -- -I` (`200 OK`) |
 | 2026-12-09 | Performance | Removed 3D DEM terrain, idle RAF repaint loop, per-object traffic/walker draw calls (~110), and added DPR cap + quality modes | Unconditional `triggerRepaint()` idle loop + ~110 dynamic prop meshes + unthrottled DPR + AWS DEM tiles | 0 idle repaints in Performance/Balanced; batched water (2) & campus plinths (1); 5 instanced prop draw calls; DPR capped (`1`/`1.5`/`2`) | `npm run build` (`258 kB` First Load JS) & `localhost:3000` check (`0` AWS requests, `0` errors) |
 | 2026-12-10 | Performance | Draco mesh compression + dedup/prune/weld across all 19 `.glb` campus landmarks (`npm run optimize:models`) | `1,456,928` bytes (`1,422.8 KB`; `shas-mosque.glb` `481.8 KB`) | `124,032` bytes (`121.1 KB`, `-91.5%`; `shas-mosque.glb` `19.5 KB`, `-96.0%`) | `npm run optimize:models` + live browser `/draco/` decode test (`0` console/WebGL errors, `200 OK`) |
+| 2026-12-10 | Security | Upgraded `next` & `eslint-config-next` to `16.5.1` (`P4-T3` CVE remediation) | `postcss <=8.5.22` (`1` high, `1` moderate under `next@15.5.29`) | `0` vulnerabilities (`found 0 vulnerabilities`) | `npm audit --omit=dev --audit-level=high` (`0`), `npm test` (`20/20`), `next build` (`0`) |
 
 ## 4. Post-Mortem Lessons Learned
 

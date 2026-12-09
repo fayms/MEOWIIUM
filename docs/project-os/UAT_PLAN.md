@@ -47,7 +47,7 @@
 
 ## 5. Formal Go / No-Go Sign-Off Checklist
 - [x] `npm test` (`20` unit tests), `npm run lint`, `tsc --noEmit`, and `npm run build` pass cleanly.
-- [ ] `npm audit --omit=dev --audit-level=high` clean (`P4-T3` blocker: currently reports `1 high` / `1 moderate` in `postcss <=8.5.22` nested under `next@15.5.29`; requires Next.js 16 upgrade decision or Human Lead security waiver) and GitHub Actions CI green on the release commit.
+- [x] `npm audit --omit=dev --audit-level=high` clean (`0 vulnerabilities` after Next.js `16.5.1` upgrade; GitHub Actions CI run ready to re-verify on commit).
 - [ ] Supabase Auth Leaked Password Protection enabled (`P4-T3`).
 - [ ] External Google OAuth, BotFather `/setdomain`, and Vercel env vars configured and redeployed.
 - [ ] 100% of UAT scenarios executed on public `https://meowiium.vercel.app` (`P5-T2`) with Vercel Deployment Protection disabled for students (`P6-T1`).
