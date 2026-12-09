@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-09 23:29`
+- **Last Updated:** `2026-12-09 23:35`
 
 ## 1. Completed Milestones
 
@@ -20,6 +20,7 @@
 | 2026-12-09 | Deployment | Pushed commit `f0d1f59` to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_6cWuCZZsp6E5DkN1oxYjB57Pmpr3` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` + CSP headers) | `deploy-github-vercel` | `https://meowiium.vercel.app`, GitHub `f0d1f59` |
 | 2026-12-09 | Phase 2 (CI/CD Sync) | Refreshed `gh` CLI token with `workflow` scope and pushed `.github/workflows/ci.yml` and `.github/workflows/release.yml` to `hazlamwoo/MEOWIIUM` (`main`) | `deploy-github-vercel` | GitHub `3041394` |
 | 2026-12-09 | Phase 3 (Feature Update) | Implemented `cat_photos` migration & admin RBAC RLS, 18 IIUM pixel sprite presets (8 new SVGs), public cat gallery + lightbox, collapsible area-grouped Cat Index, and Admin Move Checkpoint + Edit/Delete Cat controls | Implementation Agent | `supabase/feature-update-migration.sql`, `public/sprites/`, `src/lib/cat-sprites.ts`, `src/components/cats/`, `src/components/map/iium-cat-map.tsx` |
+| 2026-12-09 | Migration & Deployment | Applied `feature_update_cat_photos_and_admin_rbac` to live Supabase (`sxiyqurwaxliusegwkqm`), pushed `5a4a9cc` to `hazlamwoo/MEOWIIUM` (`main`), and deployed production `dpl_F1fvSkZDuMLAtW6uNd6F9u2VGhfm` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK`) | `deploy-github-vercel` | Supabase `cat_photos`, GitHub `5a4a9cc`, `https://meowiium.vercel.app` |
 
 ## 2. Semantic Changelog
 

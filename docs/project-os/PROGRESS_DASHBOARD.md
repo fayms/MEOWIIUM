@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[██████░░░░] 63%` *(12 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-09 23:29`
+- **Last Updated:** `2026-12-09 23:35`
 
 ---
 
@@ -12,9 +12,8 @@
 ### Current Focus
 - **Active Phase:** Phase 3 — Core Implementation (`UNLOCKED`)
 - **Active Owner / Skill:** Implementation Agents (`P3-T2`, `P3-T3`) or Release Readiness (`/prep_release`)
-- **Latest Live Production:** Commit `f0d1f59` (mobile-responsive build) deployed `READY` on Vercel (`dpl_6cWuCZZsp6E5DkN1oxYjB57Pmpr3`, `https://meowiium.vercel.app`); `.github/workflows/` pushed on `3041394`.
-- **Uncommitted Local Feature Release Ready:** Admin RBAC (`cat_photos` table, `cats`/`checkpoints` RLS lockdown, Move Checkpoint, Edit/Delete Cat, Gallery photo deletion), Public Cat Photo Gallery & Lightbox, Area-Grouped Meowdex Index, and 18 IIUM Sprite Presets implemented and verified locally (`lint`, `tsc`, `build`, and `localhost:3000` UI check).
-- **Next Immediate Action:** Apply `supabase/feature-update-migration.sql` to live Supabase (`sxiyqurwaxliusegwkqm`), push feature update to GitHub & deploy to Vercel, then proceed with `P3-T2`/`P3-T3` or `/prep_release`.
+- **Latest Live Production:** Commit `5a4a9cc` (Admin RBAC, `cat_photos` public gallery, area-grouped Meowdex, and 18 IIUM sprite presets) is pushed to `origin/main`, backed by live Supabase migration `feature_update_cat_photos_and_admin_rbac`, and deployed `READY` on Vercel (`dpl_F1fvSkZDuMLAtW6uNd6F9u2VGhfm`, `https://meowiium.vercel.app`, `HTTP 200 OK`).
+- **Next Immediate Action:** Execute `P3-T2` (automated unit tests for `utils.ts`, `cat-sprites.ts`, `image-utils.ts`, and `repository.ts`) and `P3-T3` (Draco `.glb` compression + `DRACOLoader`), or invoke `/prep_release` to proceed to Phase 5 UAT & Phase 6 production release.
 
 ### Active Blockers
 None — Phases 0, 1, and 2 approved; Phase-Gate Lock unlocked.
