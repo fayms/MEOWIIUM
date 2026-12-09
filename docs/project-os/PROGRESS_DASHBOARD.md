@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[██████░░░░] 63%` *(12 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-10 00:11`
+- **Last Updated:** `2026-12-10 00:17`
 
 ---
 
@@ -11,12 +11,12 @@
 
 ### Current Focus
 - **Active Phase:** Phase 3 — Core Implementation (`UNLOCKED`)
-- **Active Owner / Skill:** Implementation Agents (`P3-T2`, `P3-T3`) or Deployment / Release (`/prep_release`)
-- **Latest Live Production:** Commit `5a4a9cc` deployed `READY` on Vercel (`dpl_F1fvSkZDuMLAtW6uNd6F9u2VGhfm`, `https://meowiium.vercel.app`, `HTTP 200 OK`). Live Supabase project `sxiyqurwaxliusegwkqm` now also has `beta_explorer_user_profiles` (`public.user_profiles` + 3 RLS policies) applied and verified. Local workspace holds verified 3D performance updates + **Beta Explorer Mode & Mobile Overhaul**.
-- **Next Immediate Action:** Complete external credential setup (Google OAuth + redirect URLs in Supabase Dashboard, Telegram BotFather `/setdomain`, and `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel), then deploy to GitHub & Vercel (`deploy-github-vercel`).
+- **Active Owner / Skill:** Implementation Agents (`P3-T2`, `P3-T3`) or Release Readiness (`/prep_release`)
+- **Latest Live Production:** Commit `90ab4ec` deployed `READY` on Vercel (`dpl_C9AUbua9WPAE2coU5ZiKFwJGidqp`, `https://meowiium.vercel.app`, `HTTP 200 OK`) after applying `beta_explorer_user_profiles` migration on live Supabase (`sxiyqurwaxliusegwkqm`).
+- **Next Immediate Action:** Add Google OAuth Client ID/Secret + redirect URLs in Supabase Dashboard, run BotFather `/setdomain`, populate `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, and `SUPABASE_SERVICE_ROLE_KEY` in Vercel, and execute `P3-T2` unit tests or `/prep_release`.
 
 ### Active Blockers
-- External OAuth/Bot secrets required before production push for Telegram & Google Explorer login (`NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, Google Cloud Client ID/Secret).
+- External OAuth/Bot secrets (`NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, Google OAuth credentials) needed in Supabase/Vercel dashboards to activate Google/Telegram login buttons in Explorer Sign-In.
 
 ---
 

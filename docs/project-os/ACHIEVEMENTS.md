@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-10 00:11`
+- **Last Updated:** `2026-12-10 00:17`
 
 ## 1. Completed Milestones
 
@@ -24,6 +24,7 @@
 | 2026-12-09 | Phase 3 / Phase 4 (Perf) | Removed 3D DEM terrain & idle render loop; added flat-plane anchoring, DPR clamping, batched OSM plinths/water, instanced traffic/walkers, priority Draco `.glb` loading + frustum culling, `Performance`/`Balanced`/`Ultra` quality switcher, and `React.memo` list cards | `performance-optimizer` / Implementation Agent | `src/components/map/iium-3d-world-layer.ts`, `src/components/map/iium-cat-map.tsx`, `src/lib/map-quality.ts`, `src/components/cats/cat-index-card.tsx`, `scripts/optimize-models.mjs` |
 | 2026-12-10 | Phase 3 (Beta Explorer & Mobile Overhaul) | Added Google + Telegram (`/api/auth/telegram` `HMAC-SHA256`) explorer auth (`user_profiles` RLS), Male/Female Three.js explorer avatars, `zoom: 20.5` chase camera (`pitch: 60`), 40m pulsing ground radar ring, 150m `NearbyCatsRadar`, removed Hungry/logged-out Nearby panels, and overhauled `< 768px` mobile top bar & `72dvh` thumb-zone bottom sheets | Implementation Agent | `supabase/beta-explorer-migration.sql`, `src/app/api/auth/telegram/route.ts`, `src/components/auth/user-auth-dialog.tsx`, `src/lib/user-avatar-3d.ts`, `src/components/radar/nearby-cats-radar.tsx`, `src/components/meow-iium-app.tsx` |
 | 2026-12-10 | Live Migration | Applied `beta_explorer_user_profiles` to live Supabase (`sxiyqurwaxliusegwkqm`) and verified `public.user_profiles` RLS policies & CHECK constraint | DevOps / Supabase MCP | Live `sxiyqurwaxliusegwkqm.public.user_profiles` |
+| 2026-12-10 | Deployment | Pushed commit `90ab4ec` (`3D perf + Beta Explorer + mobile overhaul`) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_C9AUbua9WPAE2coU5ZiKFwJGidqp` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK`) | `deploy-github-vercel` | GitHub `90ab4ec`, `https://meowiium.vercel.app` |
 
 ## 2. Semantic Changelog
 
