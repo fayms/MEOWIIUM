@@ -16,6 +16,7 @@ const eslintConfig = [
       "out/**",
       "node_modules/**",
       "from github/**",
+      "public/draco/**",
       "scripts/**",
       "next-env.d.ts",
     ],

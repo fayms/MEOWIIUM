@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[██████░░░░] 63%` *(12 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-09 23:35`
+- **Last Updated:** `2026-12-10 00:11`
 
 ---
 
@@ -11,12 +11,12 @@
 
 ### Current Focus
 - **Active Phase:** Phase 3 — Core Implementation (`UNLOCKED`)
-- **Active Owner / Skill:** Implementation Agents (`P3-T2`, `P3-T3`) or Release Readiness (`/prep_release`)
-- **Latest Live Production:** Commit `5a4a9cc` (Admin RBAC, `cat_photos` public gallery, area-grouped Meowdex, and 18 IIUM sprite presets) is pushed to `origin/main`, backed by live Supabase migration `feature_update_cat_photos_and_admin_rbac`, and deployed `READY` on Vercel (`dpl_F1fvSkZDuMLAtW6uNd6F9u2VGhfm`, `https://meowiium.vercel.app`, `HTTP 200 OK`).
-- **Next Immediate Action:** Execute `P3-T2` (automated unit tests for `utils.ts`, `cat-sprites.ts`, `image-utils.ts`, and `repository.ts`) and `P3-T3` (Draco `.glb` compression + `DRACOLoader`), or invoke `/prep_release` to proceed to Phase 5 UAT & Phase 6 production release.
+- **Active Owner / Skill:** Implementation Agents (`P3-T2`, `P3-T3`) or Deployment / Release (`/prep_release`)
+- **Latest Live Production:** Commit `5a4a9cc` deployed `READY` on Vercel (`dpl_F1fvSkZDuMLAtW6uNd6F9u2VGhfm`, `https://meowiium.vercel.app`, `HTTP 200 OK`). Live Supabase project `sxiyqurwaxliusegwkqm` now also has `beta_explorer_user_profiles` (`public.user_profiles` + 3 RLS policies) applied and verified. Local workspace holds verified 3D performance updates + **Beta Explorer Mode & Mobile Overhaul**.
+- **Next Immediate Action:** Complete external credential setup (Google OAuth + redirect URLs in Supabase Dashboard, Telegram BotFather `/setdomain`, and `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel), then deploy to GitHub & Vercel (`deploy-github-vercel`).
 
 ### Active Blockers
-None — Phases 0, 1, and 2 approved; Phase-Gate Lock unlocked.
+- External OAuth/Bot secrets required before production push for Telegram & Google Explorer login (`NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY`, Google Cloud Client ID/Secret).
 
 ---
 

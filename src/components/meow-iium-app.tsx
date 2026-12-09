@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import dynamic from "next/dynamic";
 import type { User } from "@supabase/supabase-js";
 import {
@@ -10,36 +16,46 @@ import {
   Camera,
   ChevronDown,
   ChevronRight,
+  Compass,
   Database,
   GraduationCap,
-  Heart,
   Home,
+  LocateFixed,
   MapPin,
   MapPinPlus,
   Megaphone,
+  Navigation,
   PawPrint,
   Radio,
-  Scissors,
   Search,
   Shield,
   ShieldCheck,
   Sparkles,
+  User as UserIcon,
   X,
 } from "lucide-react";
 import { CheckpointDrawer } from "@/components/checkpoints/checkpoint-drawer";
 import { AddCheckpointDialog } from "@/components/checkpoints/add-checkpoint-dialog";
 import { AddCatDialog } from "@/components/cats/add-cat-dialog";
 import { CatDetailDialog } from "@/components/cats/cat-detail-dialog";
+import {
+  CatIndexCard,
+  CheckpointListCard,
+} from "@/components/cats/cat-index-card";
 import { AnnouncementsPanel } from "@/components/announcements/announcements-panel";
 import { NewAnnouncementDialog } from "@/components/announcements/new-announcement-dialog";
 import { SupabaseStatusDialog } from "@/components/setup/supabase-status-dialog";
-import { AdminAuthDialog } from "@/components/auth/admin-auth-dialog";
+import { UserAuthDialog } from "@/components/auth/user-auth-dialog";
+import { NearbyCatsRadar } from "@/components/radar/nearby-cats-radar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DEFAULT_CAT_SPRITE_URL } from "@/lib/cat-sprites";
+import {
+  computeBearingDegrees,
+  haversineDistanceMeters,
+} from "@/lib/geo";
 import { getSupabaseClient, isAdminUser } from "@/lib/supabase";
 import {
   createAnnouncementRecord,
@@ -48,36 +64,45 @@ import {
   deleteCatRecord,
   deleteCheckpointRecord,
   fetchAllData,
+  fetchOrCreateUserProfile,
   logCheckpointFeeding,
   resetLocalDemoData,
   toggleAnnouncementStatus,
   updateCatRecord,
   updateCatSightingOrStatus,
   updateCheckpointCoordinates,
+  updateUserAvatarGender,
 } from "@/lib/repository";
 import type {
   Announcement,
   AnnouncementType,
+  AvatarGender,
   Cat,
   Checkpoint,
   FoodStatus,
+  LiveLocation,
   NewAnnouncementInput,
   NewCatInput,
   NewCheckpointInput,
   UpdateCatInput,
+  UserProfile,
 } from "@/types/database";
-import { cn, formatTimeAgo } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const IiumCatMap = dynamic(
   () => import("@/components/map/iium-cat-map").then((mod) => mod.IiumCatMap),
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-full w-full items-center justify-center bg-[#eef2e8]">
-        <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-5 py-3 shadow-lg">
+      <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-[#eef2e8]">
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 animate-pulse bg-[radial-gradient(circle_at_50%_45%,rgba(15,118,110,0.08),transparent_65%)]"
+        />
+        <div className="relative flex items-center gap-3 rounded-2xl border border-border bg-card/95 px-5 py-3 shadow-lg backdrop-blur-md">
           <span className="size-3 animate-ping rounded-full bg-primary" />
           <span className="text-sm font-bold text-foreground">
-            Loading IIUM Gombak 3D Atlas...
+            Loading IIUM Gombak 3D Map...
           </span>
         </div>
       </div>
@@ -182,12 +207,40 @@ export function MeowIiumApp() {
   const [isSavingMove, setIsSavingMove] = useState(false);
 
   const [supabaseDialogOpen, setSupabaseDialogOpen] = useState(false);
-  const [adminDialogOpen, setAdminDialogOpen] = useState(false);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
+  const [authDialogTab, setAuthDialogTab] = useState<"explorer" | "admin">(
+    "explorer"
+  );
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [demoAdmin, setDemoAdmin] = useState(false);
+  const [demoExplorer, setDemoExplorer] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+
+  // Beta Explorer Live Geolocation & Radar state
+  const [locationStatus, setLocationStatus] = useState<
+    "idle" | "requesting" | "granted" | "denied" | "unavailable"
+  >("idle");
+  const [locationBannerDismissed, setLocationBannerDismissed] = useState(false);
+  const [liveLocation, setLiveLocation] = useState<LiveLocation | null>(null);
+  const [isFollowingUser, setIsFollowingUser] = useState(true);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const watchIdRef = useRef<number | null>(null);
+  const prevCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
+
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const isAdmin = dataMode === "supabase" ? isAdminUser(authUser) : demoAdmin;
+  const isExplorerAuthenticated =
+    Boolean(authUser) || (dataMode === "demo" && demoExplorer);
+  const explorerActive =
+    isExplorerAuthenticated &&
+    locationStatus === "granted" &&
+    liveLocation !== null;
+
+  const openAuthDialog = useCallback((tab: "explorer" | "admin") => {
+    setAuthDialogTab(tab);
+    setAuthDialogOpen(true);
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -273,6 +326,155 @@ export function MeowIiumApp() {
     };
   }, []);
 
+  // Sync Explorer UserProfile (Male/Female 3D avatar preference)
+  useEffect(() => {
+    if (!isExplorerAuthenticated) {
+      setUserProfile(null);
+      return;
+    }
+
+    let cancelled = false;
+    const provider =
+      authUser?.app_metadata?.provider === "telegram"
+        ? "telegram"
+        : authUser
+          ? "google"
+          : "demo";
+    const displayName =
+      (authUser?.user_metadata?.full_name as string | undefined) ??
+      (authUser?.user_metadata?.name as string | undefined) ??
+      authUser?.email ??
+      "IIUM Beta Explorer";
+
+    fetchOrCreateUserProfile({
+      id: authUser?.id ?? "demo-explorer",
+      displayName,
+      authProvider: provider,
+    }).then((profile) => {
+      if (!cancelled) setUserProfile(profile);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isExplorerAuthenticated, authUser]);
+
+  const stopLiveLocationWatch = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== "undefined" &&
+      "geolocation" in navigator
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    prevCoordsRef.current = null;
+  }, []);
+
+  const requestLiveLocation = useCallback(() => {
+    if (!isExplorerAuthenticated) {
+      openAuthDialog("explorer");
+      return;
+    }
+    if (
+      typeof navigator === "undefined" ||
+      !("geolocation" in navigator)
+    ) {
+      setLocationStatus("unavailable");
+      setLocationBannerDismissed(false);
+      showToast("Geolocation is unavailable on this browser.");
+      return;
+    }
+
+    stopLiveLocationWatch();
+    setLocationBannerDismissed(false);
+    setLocationStatus("requesting");
+
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const nextLat = position.coords.latitude;
+        const nextLng = position.coords.longitude;
+        let heading = position.coords.heading;
+        if (
+          (heading === null || Number.isNaN(heading)) &&
+          prevCoordsRef.current
+        ) {
+          const movedMeters = haversineDistanceMeters(
+            prevCoordsRef.current.lat,
+            prevCoordsRef.current.lng,
+            nextLat,
+            nextLng
+          );
+          if (movedMeters >= 1.2) {
+            heading = computeBearingDegrees(
+              prevCoordsRef.current.lat,
+              prevCoordsRef.current.lng,
+              nextLat,
+              nextLng
+            );
+          }
+        }
+        prevCoordsRef.current = { lat: nextLat, lng: nextLng };
+
+        setLiveLocation({
+          lat: nextLat,
+          lng: nextLng,
+          accuracy: position.coords.accuracy ?? 15,
+          heading:
+            heading !== null && Number.isFinite(heading) ? heading : null,
+          speed: position.coords.speed ?? null,
+          timestamp: position.timestamp || Date.now(),
+        });
+        setLocationStatus("granted");
+      },
+      (error) => {
+        if (error.code === error.PERMISSION_DENIED) {
+          setLocationStatus("denied");
+        } else {
+          setLocationStatus("unavailable");
+        }
+        setLocationBannerDismissed(false);
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 2000,
+        timeout: 10000,
+      }
+    );
+
+    watchIdRef.current = watchId;
+  }, [
+    isExplorerAuthenticated,
+    openAuthDialog,
+    showToast,
+    stopLiveLocationWatch,
+  ]);
+
+  // Stop watching location cleanly on logout or unmount
+  useEffect(() => {
+    if (!isExplorerAuthenticated) {
+      stopLiveLocationWatch();
+      setLiveLocation(null);
+      setLocationStatus("idle");
+      setLocationBannerDismissed(false);
+    }
+    return () => {
+      stopLiveLocationWatch();
+    };
+  }, [isExplorerAuthenticated, stopLiveLocationWatch]);
+
+  const handleChangeAvatarGender = useCallback(
+    async (gender: AvatarGender) => {
+      const targetId = authUser?.id ?? "demo-explorer";
+      const updated = await updateUserAvatarGender(targetId, gender);
+      setUserProfile(updated);
+      showToast(
+        `3D Avatar set to ${gender === "female" ? "Female" : "Male"} Explorer.`
+      );
+    },
+    [authUser, showToast]
+  );
+
   // Cancel checkpoint placement or relocation if admin privileges are revoked
   useEffect(() => {
     if (!isAdmin) {
@@ -333,14 +535,7 @@ export function MeowIiumApp() {
   const filteredCheckpoints = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return checkpoints.filter((cp) => {
-      if (zoneFilter === "needs_refill" && cp.food_status !== "needs_refill") {
-        return false;
-      }
-      if (
-        zoneFilter !== "all" &&
-        zoneFilter !== "needs_refill" &&
-        cp.zone !== zoneFilter
-      ) {
+      if (zoneFilter !== "all" && cp.zone !== zoneFilter) {
         return false;
       }
       if (!q) return true;
@@ -408,7 +603,15 @@ export function MeowIiumApp() {
     });
   }, [filteredCats, checkpointMap]);
 
-  const nearbyCats = useMemo(() => cats.slice(0, 3), [cats]);
+  const selectedCheckpointDistanceMeters = useMemo(() => {
+    if (!explorerActive || !liveLocation || !selectedCheckpoint) return null;
+    return haversineDistanceMeters(
+      liveLocation.lat,
+      liveLocation.lng,
+      selectedCheckpoint.lat,
+      selectedCheckpoint.lng
+    );
+  }, [explorerActive, liveLocation, selectedCheckpoint]);
 
   const discoveredCount = useMemo(
     () => cats.filter((c) => discoveredCatIds.has(c.id)).length,
@@ -419,7 +622,8 @@ export function MeowIiumApp() {
   const handleSelectCheckpoint = useCallback(
     (checkpointId: string) => {
       setSpotMenuOpen(false);
-      if (typeof window !== "undefined" && window.innerWidth < 640) {
+      setIsFollowingUser(false);
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
         setExplorerOpen(false);
       }
       setSelectedCheckpointId(checkpointId);
@@ -433,7 +637,8 @@ export function MeowIiumApp() {
 
   const handleJumpToCheckpoint = useCallback((cp: Checkpoint) => {
     setSpotMenuOpen(false);
-    if (typeof window !== "undefined" && window.innerWidth < 640) {
+    setIsFollowingUser(false);
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
       setExplorerOpen(false);
     }
     setSelectedCheckpointId(cp.id);
@@ -638,7 +843,7 @@ export function MeowIiumApp() {
     showToast(`Click the map or drag pin to move ${checkpoint.name}.`);
   };
 
-  const handleSaveMoveCheckpoint = async () => {
+  const handleSaveMoveCheckpoint = useCallback(async () => {
     if (!isAdmin || !movingCheckpoint || !moveDraftCoords) return;
     setIsSavingMove(true);
     try {
@@ -662,16 +867,36 @@ export function MeowIiumApp() {
     } finally {
       setIsSavingMove(false);
     }
-  };
+  }, [isAdmin, movingCheckpoint, moveDraftCoords, showToast]);
 
-  const handleCancelMoveCheckpoint = () => {
+  const handleCancelMoveCheckpoint = useCallback(() => {
     const prevId = movingCheckpoint?.id ?? null;
     setMovingCheckpoint(null);
     setMoveDraftCoords(null);
     if (prevId) {
       setSelectedCheckpointId(prevId);
     }
-  };
+  }, [movingCheckpoint?.id]);
+
+  const handleCancelPlacing = useCallback(() => {
+    setIsPlacingCheckpoint(false);
+  }, []);
+
+  const handleMapClickForNewCheckpoint = useCallback(
+    (coords: { lat: number; lng: number }) => {
+      if (!isAdmin) return;
+      setPendingCoords(coords);
+      setAddCheckpointOpen(true);
+    },
+    [isAdmin]
+  );
+
+  const handleUpdateMoveCoords = useCallback(
+    (coords: { lat: number; lng: number }) => {
+      setMoveDraftCoords(coords);
+    },
+    []
+  );
 
   const handleUpdateCat = async (
     catId: string,
@@ -721,7 +946,7 @@ export function MeowIiumApp() {
     if (explorerOpen && activeTab === tab) {
       setExplorerOpen(false);
     } else {
-      if (typeof window !== "undefined" && window.innerWidth < 640) {
+      if (typeof window !== "undefined" && window.innerWidth < 768) {
         setSelectedCheckpointId(null);
       }
       setActiveTab(tab);
@@ -730,7 +955,7 @@ export function MeowIiumApp() {
   };
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-[#f3f1ec]">
+    <div className="relative h-[100dvh] min-h-[100dvh] w-full overflow-hidden bg-[#f3f1ec] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
       {/* Full-Bleed 3D Campus Overworld Map */}
       <main className="relative h-full w-full">
         <IiumCatMap
@@ -740,43 +965,43 @@ export function MeowIiumApp() {
           selectedCheckpointId={selectedCheckpointId}
           onSelectCheckpoint={handleSelectCheckpoint}
           isPlacingCheckpoint={isAdmin && isPlacingCheckpoint}
-          onCancelPlacing={() => setIsPlacingCheckpoint(false)}
-          onMapClickForNewCheckpoint={(coords) => {
-            if (!isAdmin) return;
-            setPendingCoords(coords);
-            setAddCheckpointOpen(true);
-          }}
+          onCancelPlacing={handleCancelPlacing}
+          onMapClickForNewCheckpoint={handleMapClickForNewCheckpoint}
           movingCheckpoint={isAdmin ? movingCheckpoint : null}
           moveDraftCoords={isAdmin ? moveDraftCoords : null}
           isSavingMove={isSavingMove}
-          onUpdateMoveCoords={(coords) => setMoveDraftCoords(coords)}
+          onUpdateMoveCoords={handleUpdateMoveCoords}
           onConfirmMoveCheckpoint={handleSaveMoveCheckpoint}
           onCancelMoveCheckpoint={handleCancelMoveCheckpoint}
           flyToTarget={flyToTarget}
           discoveredCatIds={discoveredCatIds}
+          explorerActive={explorerActive}
+          explorerLocation={liveLocation}
+          explorerGender={userProfile?.avatar_gender ?? "male"}
+          isFollowingUser={isFollowingUser}
+          onToggleFollowUser={setIsFollowingUser}
         />
 
-        {/* TOP FLOATING HUD (Responsive non-colliding brand, system pills, swipeable filters & missing radar) */}
-        <div className="pointer-events-none absolute inset-x-2.5 top-[max(0.625rem,env(safe-area-inset-top))] z-20 flex flex-col gap-1.5 sm:inset-x-3.5 sm:top-3.5 sm:gap-2">
-          {/* Top Row: Brand Pill + Desktop Radar + System Pills */}
+        {/* TOP FLOATING HUD (Compact single-row bar on < 768px mobile + expanded controls on desktop) */}
+        <div className="pointer-events-none absolute inset-x-2.5 top-[max(0.625rem,env(safe-area-inset-top))] z-20 flex flex-col gap-1.5 md:inset-x-3.5 md:top-3.5 md:gap-2">
+          {/* Top Row: Brand Pill + Desktop Missing Radar + Action / Beta Explorer Pills */}
           <div className="flex items-center justify-between gap-2">
-            <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-white/80 bg-white/92 py-1 pl-1.5 pr-3 shadow-lg backdrop-blur-md sm:gap-2.5 sm:py-1.5 sm:pl-2 sm:pr-3.5">
+            <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-white/80 bg-white/92 py-1 pl-1.5 pr-3 shadow-lg backdrop-blur-md md:gap-2.5 md:py-1.5 md:pl-2 md:pr-3.5">
               <img
                 src={BRAND_SPRITE}
                 alt="MeowIIUM mascot"
-                className="pixelated h-7 w-7 shrink-0 rounded-full border-2 border-primary/30 bg-[#e6f4f1] sm:h-8 sm:w-8"
+                className="pixelated h-7 w-7 shrink-0 rounded-full border-2 border-primary/30 bg-[#e6f4f1] md:h-8 md:w-8"
               />
-              <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-                <h1 className="truncate text-xs font-black tracking-tight text-[#182320] sm:text-sm">
+              <div className="flex min-w-0 items-center gap-1.5 md:gap-2">
+                <h1 className="truncate text-xs font-black tracking-tight text-[#182320] md:text-sm">
                   Meow<span className="text-primary">IIUM</span>
                 </h1>
-                <span className="hidden rounded-full bg-[#e6f4f1] px-2 py-0.5 font-[family-name:var(--font-pixel)] text-[8px] font-bold text-[#0f766e] sm:inline-block">
+                <span className="hidden rounded-full bg-[#e6f4f1] px-2 py-0.5 font-[family-name:var(--font-pixel)] text-[8px] font-bold text-[#0f766e] md:inline-block">
                   3D ATLAS
                 </span>
-                <span className="flex shrink-0 items-center gap-1 text-[10.5px] font-bold text-muted-foreground sm:text-[11px]">
+                <span className="hidden shrink-0 items-center gap-1 text-[11px] font-bold text-muted-foreground md:flex">
                   <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="sm:hidden">{cats.length} Cats</span>
-                  <span className="hidden sm:inline">
+                  <span>
                     {cats.length} Cats · {checkpoints.length} Spots
                   </span>
                 </span>
@@ -819,8 +1044,100 @@ export function MeowIiumApp() {
                 </button>
               )}
 
-            {/* Right System Pills */}
-            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+            {/* Mobile Compact Top Bar Controls (< 768px) */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-full border border-white/80 bg-white/92 p-0.5 shadow-lg backdrop-blur-md md:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen((v) => !v)}
+                aria-label="Search campus cats or checkpoints"
+                aria-expanded={mobileSearchOpen}
+                className={cn(
+                  "flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-full transition cursor-pointer",
+                  mobileSearchOpen
+                    ? "bg-primary text-white"
+                    : "text-[#182320] hover:bg-secondary"
+                )}
+              >
+                <Search className="size-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openExplorerTab("cats")}
+                aria-label="Open Area Cat Index"
+                className={cn(
+                  "flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-full transition cursor-pointer",
+                  explorerOpen && activeTab === "cats"
+                    ? "bg-primary text-white"
+                    : "text-[#182320] hover:bg-secondary"
+                )}
+              >
+                <BookOpen className="size-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openAuthDialog("explorer")}
+                aria-label="Explorer profile and 3D avatar"
+                className={cn(
+                  "flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-full transition cursor-pointer",
+                  isExplorerAuthenticated
+                    ? "bg-[#e6f5f2] text-[#0f766e]"
+                    : "text-[#182320] hover:bg-secondary"
+                )}
+              >
+                <Compass className="size-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isExplorerAuthenticated) {
+                    openAuthDialog("explorer");
+                  } else if (locationStatus !== "granted") {
+                    requestLiveLocation();
+                  } else {
+                    openAuthDialog("explorer");
+                  }
+                }}
+                aria-label={
+                  explorerActive
+                    ? "Beta Explorer live status"
+                    : isExplorerAuthenticated
+                      ? "Enable live GPS location"
+                      : "Sign in to Beta Explorer"
+                }
+                className={cn(
+                  "inline-flex min-h-11 touch-manipulation items-center gap-1 rounded-full px-3 text-[11px] font-extrabold transition cursor-pointer",
+                  explorerActive
+                    ? "bg-[#0f766e] text-white"
+                    : isExplorerAuthenticated
+                      ? "bg-[#fef3c7] text-[#92400e]"
+                      : "bg-[#182320] text-white"
+                )}
+              >
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    explorerActive
+                      ? "bg-emerald-300 animate-pulse"
+                      : isExplorerAuthenticated
+                        ? "bg-amber-500"
+                        : "bg-teal-400"
+                  )}
+                />
+                <span>
+                  {explorerActive
+                    ? "Live"
+                    : isExplorerAuthenticated
+                      ? "GPS"
+                      : "Sign In"}
+                </span>
+              </button>
+            </div>
+
+            {/* Desktop Right System Pills (>= 768px) */}
+            <div className="pointer-events-auto hidden shrink-0 items-center gap-1.5 md:flex">
               {isAdmin && (
                 <Button
                   type="button"
@@ -832,22 +1149,43 @@ export function MeowIiumApp() {
                     setIsPlacingCheckpoint((v) => !v);
                   }}
                   aria-label="Pin new checkpoint"
-                  className="h-8 rounded-full border-white/80 bg-white/92 px-2.5 text-xs font-bold shadow-lg backdrop-blur-md sm:px-3"
+                  className="min-h-11 touch-manipulation rounded-full border-white/80 bg-white/92 px-3 text-xs font-bold shadow-lg backdrop-blur-md"
                 >
                   <MapPinPlus className="size-3.5 text-primary" />
-                  <span className="hidden sm:inline">
-                    {isPlacingCheckpoint ? "Click Map..." : "Pin Spot"}
-                  </span>
+                  <span>{isPlacingCheckpoint ? "Click Map..." : "Pin Spot"}</span>
                 </Button>
               )}
 
+              {/* Beta Explorer Pill (Signed Out -> Google/Telegram Login; Signed In -> Profile/Gender/GPS) */}
               <button
                 type="button"
-                onClick={() => setAdminDialogOpen(true)}
+                onClick={() => openAuthDialog("explorer")}
+                className={cn(
+                  "inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold shadow-lg backdrop-blur-md transition cursor-pointer",
+                  explorerActive
+                    ? "border-[#10b981] bg-[#0f766e] text-white"
+                    : isExplorerAuthenticated
+                      ? "border-[#fcd34d] bg-[#fffbeb]/95 text-[#92400e]"
+                      : "border-white/80 bg-white/92 text-[#182320] hover:bg-white"
+                )}
+              >
+                <Compass className="size-3.5" />
+                <span>
+                  {explorerActive
+                    ? `Beta Explorer · ${userProfile?.avatar_gender === "female" ? "Female" : "Male"}`
+                    : isExplorerAuthenticated
+                      ? "Beta Explorer · Enable GPS"
+                      : "Beta Explorer"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openAuthDialog("admin")}
                 title={isAdmin ? "Admin mode active" : "Admin sign in"}
                 aria-label={isAdmin ? "Admin mode active" : "Admin sign in"}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold shadow-lg backdrop-blur-md transition cursor-pointer sm:px-3",
+                  "inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-bold shadow-lg backdrop-blur-md transition cursor-pointer",
                   isAdmin
                     ? "border-primary/40 bg-[#0f766e] text-white"
                     : "border-white/80 bg-white/92 text-[#182320] hover:bg-white"
@@ -858,7 +1196,7 @@ export function MeowIiumApp() {
                 ) : (
                   <Shield className="size-3.5 text-muted-foreground" />
                 )}
-                <span className="hidden sm:inline">Admin</span>
+                <span>Admin</span>
               </button>
 
               <button
@@ -866,7 +1204,7 @@ export function MeowIiumApp() {
                 onClick={() => setSupabaseDialogOpen(true)}
                 title="Supabase database status"
                 aria-label="Database connection status"
-                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/80 bg-white/92 px-2.5 text-[11px] font-bold text-[#182320] shadow-lg backdrop-blur-md transition hover:bg-white cursor-pointer sm:px-3"
+                className="inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-full border border-white/80 bg-white/92 px-3 text-xs font-bold text-[#182320] shadow-lg backdrop-blur-md transition hover:bg-white cursor-pointer"
               >
                 <span
                   className={cn(
@@ -875,28 +1213,51 @@ export function MeowIiumApp() {
                   )}
                 />
                 <Database className="size-3.5 text-muted-foreground" />
-                <span className="hidden sm:inline">
-                  {dataMode === "supabase" ? "Live DB" : "Demo"}
-                </span>
+                <span>{dataMode === "supabase" ? "Live DB" : "Demo"}</span>
               </button>
             </div>
           </div>
 
-          {/* Second Row: Single-line swipeable Zone Filter Pills */}
-          <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 sm:flex-wrap">
+          {/* Mobile Quick Search Dropdown (< 768px) */}
+          {mobileSearchOpen && (
+            <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-white/85 bg-white/95 p-2 shadow-xl backdrop-blur-md md:hidden">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search KICT, Mahallah Ali, Oyen..."
+                  className="h-10 rounded-full bg-background/90 pl-8 text-xs"
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => {
+                  setMobileSearchOpen(false);
+                  openExplorerTab("cats");
+                }}
+                className="min-h-10 touch-manipulation rounded-full px-3 text-xs font-bold"
+              >
+                Results
+              </Button>
+            </div>
+          )}
+
+          {/* Second Row: Single-line swipeable Zone Filter Pills (Hungry filter removed) */}
+          <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 md:flex-wrap">
             {[
               ["all", "All"],
               ["Central Campus", "Central"],
               ["Kulliyyah Zone", "Kulliyyah"],
               ["Mahallah Zone", "Mahallah"],
-              ["needs_refill", "🍖 Hungry"],
             ].map(([val, lbl]) => (
               <button
                 key={val}
                 type="button"
                 onClick={() => setZoneFilter(val)}
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10.5px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
+                  "min-h-9 shrink-0 whitespace-nowrap touch-manipulation rounded-full border px-3 py-1 text-[11px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
                   zoneFilter === val
                     ? "border-[#0f766e] bg-[#0f766e] text-white"
                     : "border-white/80 bg-white/88 text-[#182320] hover:bg-white"
@@ -906,6 +1267,69 @@ export function MeowIiumApp() {
               </button>
             ))}
           </div>
+
+          {/* Logged-in Live GPS Location Gate Banner */}
+          {isExplorerAuthenticated &&
+            locationStatus !== "granted" &&
+            !locationBannerDismissed &&
+            !selectedCheckpoint && (
+              <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-[#99f6e4] bg-white/95 p-3 shadow-xl backdrop-blur-xl sm:max-w-lg">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5">
+                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#e6f5f2] text-[#0f766e]">
+                      <Navigation className="size-4" />
+                    </span>
+                    <div>
+                      <h2 className="text-xs font-extrabold text-foreground">
+                        Enable Live Location for Beta Explorer Mode
+                      </h2>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
+                        {locationStatus === "denied"
+                          ? "Location permission was denied. Enable browser location permissions for this site in your address bar/settings, then tap Retry."
+                          : locationStatus === "unavailable"
+                            ? "GPS signal is currently unavailable. Check device location services and try again."
+                            : "Grant precise browser GPS access to spawn your 3D avatar, 40m campus radar ring, and real-time Nearby Cats radar."}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLocationBannerDismissed(true)}
+                    aria-label="Dismiss location prompt"
+                    className="flex min-h-10 min-w-10 shrink-0 touch-manipulation items-center justify-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={requestLiveLocation}
+                    disabled={locationStatus === "requesting"}
+                    className="min-h-11 touch-manipulation rounded-full px-4 text-xs font-bold"
+                  >
+                    <LocateFixed className="size-3.5" />
+                    {locationStatus === "requesting"
+                      ? "Waiting for GPS..."
+                      : locationStatus === "denied" ||
+                          locationStatus === "unavailable"
+                        ? "Retry Live Location"
+                        : "Enable Live Location"}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => openAuthDialog("explorer")}
+                    className="min-h-11 touch-manipulation rounded-full px-3 text-xs font-bold"
+                  >
+                    <UserIcon className="size-3.5" />
+                    3D Avatar ({userProfile?.avatar_gender === "female" ? "Female" : "Male"})
+                  </Button>
+                </div>
+              </div>
+            )}
 
           {/* Mobile Compact Missing Cat Banner */}
           {!isPlacingCheckpoint &&
@@ -943,9 +1367,18 @@ export function MeowIiumApp() {
             )}
         </div>
 
-        {/* FLOATING GLASS EXPLORER / MEOWDEX SHEET (Left on desktop, safe-area sheet on mobile) */}
+        {/* FLOATING GLASS EXPLORER / MEOWDEX SHEET (Left on desktop, thumb-zone bottom sheet on < 768px) */}
         {explorerOpen && (
-          <aside className="absolute inset-x-2 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] top-24 z-20 flex max-h-[calc(100dvh-12rem)] flex-col overflow-hidden rounded-3xl border border-white/85 bg-white/95 shadow-[0_20px_50px_rgba(15,23,42,0.22)] backdrop-blur-xl sm:inset-x-auto sm:bottom-24 sm:left-3.5 sm:top-28 sm:max-h-none sm:w-[365px]">
+          <aside
+            onTouchMove={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="fixed inset-x-0 bottom-0 top-auto z-30 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-white/85 bg-white/97 pb-[env(safe-area-inset-bottom)] shadow-[0_20px_50px_rgba(15,23,42,0.24)] backdrop-blur-xl md:absolute md:inset-x-auto md:bottom-24 md:left-3.5 md:top-28 md:max-h-none md:w-[365px] md:rounded-3xl md:border-b md:pb-0"
+          >
+            {/* Mobile Drag Handle */}
+            <div className="flex justify-center pt-2 pb-0.5 md:hidden">
+              <span className="h-1 w-10 rounded-full bg-border" />
+            </div>
+
             <div className="flex items-center gap-2 border-b border-border/70 p-3">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -953,14 +1386,14 @@ export function MeowIiumApp() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search KICT, Mahallah Ali, Oyen..."
-                  className="h-8 rounded-full bg-background/80 pl-8 text-xs"
+                  className="h-10 rounded-full bg-background/80 pl-8 text-xs md:h-9"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setExplorerOpen(false)}
                 aria-label="Close explorer"
-                className="flex size-8 items-center justify-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/80 cursor-pointer"
+                className="flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-full bg-secondary text-foreground transition hover:bg-secondary/80 cursor-pointer"
               >
                 <X className="size-4" />
               </button>
@@ -1052,7 +1485,7 @@ export function MeowIiumApp() {
                   </div>
                 </div>
 
-                <ScrollArea className="flex-1">
+                <ScrollArea className="flex-1 touch-pan-y overscroll-contain">
                   <div className="space-y-3 p-3">
                     {catsGroupedByZone.length === 0 ? (
                       <p className="py-8 text-center text-xs text-muted-foreground">
@@ -1123,71 +1556,17 @@ export function MeowIiumApp() {
 
                             {!isCollapsed && (
                               <div className="grid grid-cols-2 gap-2 border-t border-border/60 p-2.5">
-                                {group.cats.map((cat) => {
-                                  const cp = checkpointMap.get(cat.checkpoint_id);
-                                  const isDiscovered = discoveredCatIds.has(
-                                    cat.id
-                                  );
-                                  return (
-                                    <button
-                                      key={cat.id}
-                                      type="button"
-                                      onClick={() => handleInspectCat(cat)}
-                                      className={cn(
-                                        "group flex flex-col items-center rounded-2xl border p-2.5 text-center transition cursor-pointer",
-                                        isDiscovered
-                                          ? "border-emerald-200 bg-gradient-to-b from-white to-[#f0fdf9] hover:border-primary hover:shadow-md"
-                                          : "border-border/80 bg-secondary/40 hover:border-primary/40 hover:bg-white"
-                                      )}
-                                    >
-                                      <div className="relative mb-1.5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border/60 bg-[#faf7f2]">
-                                        <img
-                                          src={cat.pixel_avatar_url}
-                                          alt={
-                                            isDiscovered
-                                              ? cat.name
-                                              : "Undiscovered cat"
-                                          }
-                                          className={cn(
-                                            "pixelated h-12 w-12 object-contain transition",
-                                            !isDiscovered && "cat-silhouette"
-                                          )}
-                                        />
-                                        {cat.status === "missing" && (
-                                          <span className="absolute -right-1 -top-1 rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[8px] font-black text-white">
-                                            !
-                                          </span>
-                                        )}
-                                      </div>
-                                      <p className="w-full truncate text-xs font-extrabold text-foreground">
-                                        {isDiscovered ? cat.name : "???"}
-                                      </p>
-                                      <p className="w-full truncate text-[10px] font-semibold text-primary">
-                                        {cp?.name
-                                          .replace(" & Feeding Spot", "")
-                                          .replace(" Courtyard", "") ?? "IIUM"}
-                                      </p>
-                                      <div className="mt-1 flex items-center justify-center gap-1.5 text-[9.5px] font-bold text-muted-foreground">
-                                        {isDiscovered ? (
-                                          <>
-                                            <span className="inline-flex items-center gap-0.5 text-[#c86d44]">
-                                              <Heart className="size-2.5 fill-current" />
-                                              {cat.friendliness}
-                                            </span>
-                                            {cat.neutered_status ===
-                                              "ear_tipped" && (
-                                              <Scissors className="size-2.5 text-primary" />
-                                            )}
-                                          </>
-                                        ) : (
-                                          <span className="text-[9px] italic">
-                                            Tap to spot!
-                                          </span>
-                                        )}
-                                      </div>
-                                    </button>
-                                  );
-                                })}
+                                {group.cats.map((cat) => (
+                                  <CatIndexCard
+                                    key={cat.id}
+                                    cat={cat}
+                                    checkpointName={
+                                      checkpointMap.get(cat.checkpoint_id)?.name
+                                    }
+                                    isDiscovered={discoveredCatIds.has(cat.id)}
+                                    onInspect={handleInspectCat}
+                                  />
+                                ))}
                               </div>
                             )}
                           </section>
@@ -1203,7 +1582,7 @@ export function MeowIiumApp() {
                 value="spots"
                 className="mt-0 flex min-h-0 flex-1 flex-col"
               >
-                <ScrollArea className="flex-1">
+                <ScrollArea className="flex-1 touch-pan-y overscroll-contain">
                   <div className="space-y-2 p-3">
                     {isLoading ? (
                       <p className="py-8 text-center text-xs text-muted-foreground">
@@ -1214,65 +1593,15 @@ export function MeowIiumApp() {
                         No checkpoints match your filter.
                       </p>
                     ) : (
-                      filteredCheckpoints.map((cp) => {
-                        const cpCats = catsByCheckpoint.get(cp.id) ?? [];
-                        const isSelected = cp.id === selectedCheckpointId;
-                        return (
-                          <button
-                            key={cp.id}
-                            type="button"
-                            onClick={() => handleJumpToCheckpoint(cp)}
-                            className={cn(
-                              "flex w-full flex-col gap-2 rounded-2xl border p-3 text-left transition cursor-pointer",
-                              isSelected
-                                ? "border-primary bg-accent/60 shadow-xs"
-                                : "border-border/80 bg-white hover:border-primary/40"
-                            )}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="truncate text-xs font-extrabold text-foreground">
-                                  {cp.name}
-                                </p>
-                                <p className="text-[11px] font-medium text-muted-foreground">
-                                  {cp.zone} · Fed {formatTimeAgo(cp.last_fed_at)}
-                                </p>
-                              </div>
-                              <span
-                                className={cn(
-                                  "mt-1 size-2.5 shrink-0 rounded-full",
-                                  cp.food_status === "stocked"
-                                    ? "bg-emerald-500"
-                                    : cp.food_status === "low"
-                                      ? "bg-amber-500"
-                                      : "bg-red-500"
-                                )}
-                              />
-                            </div>
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center -space-x-1.5">
-                                {cpCats.slice(0, 4).map((c) => (
-                                  <img
-                                    key={c.id}
-                                    src={c.pixel_avatar_url}
-                                    alt={c.name}
-                                    className="pixelated h-7 w-7 rounded-lg border-2 border-white bg-[#faf7f2]"
-                                  />
-                                ))}
-                                {cpCats.length === 0 && (
-                                  <span className="text-[11px] italic text-muted-foreground">
-                                    No cats logged yet
-                                  </span>
-                                )}
-                              </div>
-                              <Badge variant="secondary" className="text-[10px]">
-                                {cpCats.length}{" "}
-                                {cpCats.length === 1 ? "cat" : "cats"}
-                              </Badge>
-                            </div>
-                          </button>
-                        );
-                      })
+                      filteredCheckpoints.map((cp) => (
+                        <CheckpointListCard
+                          key={cp.id}
+                          checkpoint={cp}
+                          cats={catsByCheckpoint.get(cp.id) ?? []}
+                          isSelected={cp.id === selectedCheckpointId}
+                          onJump={handleJumpToCheckpoint}
+                        />
+                      ))
                     )}
                   </div>
                 </ScrollArea>
@@ -1299,41 +1628,27 @@ export function MeowIiumApp() {
           </aside>
         )}
 
-        {/* BOTTOM-RIGHT NEARBY CATS MINI-BAR (Pokémon GO Nearby Tray) */}
-        {!selectedCheckpoint && nearbyCats.length > 0 && (
-          <div className="absolute bottom-24 right-14 z-10 hidden items-center gap-1.5 rounded-full border border-white/85 bg-white/92 px-3 py-1.5 shadow-lg backdrop-blur-md md:flex">
-            <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
-              Nearby
-            </span>
-            {nearbyCats.map((cat) => {
-              const isDiscovered = discoveredCatIds.has(cat.id);
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  title={isDiscovered ? cat.name : "Tap to spot nearby cat!"}
-                  onClick={() => handleInspectCat(cat)}
-                  className="flex size-8 items-center justify-center rounded-full border border-border bg-[#faf7f2] transition hover:scale-110 hover:border-primary cursor-pointer"
-                >
-                  <img
-                    src={cat.pixel_avatar_url}
-                    alt={isDiscovered ? cat.name : "Nearby cat"}
-                    className={cn(
-                      "pixelated h-6 w-6 object-contain",
-                      !isDiscovered && "cat-silhouette"
-                    )}
-                  />
-                </button>
-              );
-            })}
+        {/* LIVE NEARBY CATS RADAR (Strict Auth + Live GPS Gate) */}
+        {explorerActive && liveLocation && !selectedCheckpoint && (
+          <div className="pointer-events-none absolute bottom-[calc(7.1rem+env(safe-area-inset-bottom))] right-12 z-20 md:bottom-5 md:right-14">
+            <NearbyCatsRadar
+              location={liveLocation}
+              checkpoints={checkpoints}
+              cats={cats}
+              onLocateCat={(cat, cp) => {
+                setIsFollowingUser(false);
+                handleInspectCat(cat);
+                setFlyToTarget({ lng: cp.lng, lat: cp.lat, ts: Date.now() });
+              }}
+            />
           </div>
         )}
 
-        {/* BOTTOM-CENTER POKÉMON GO ACTION DOCK (hidden on mobile while checkpoint bottom sheet is open) */}
+        {/* BOTTOM-CENTER POKÉMON GO ACTION DOCK (hidden on mobile while checkpoint bottom sheet or explorer sheet is open) */}
         <div
           className={cn(
-            "pointer-events-none absolute bottom-[max(1.85rem,calc(env(safe-area-inset-bottom)+1.5rem))] left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2.5 sm:bottom-5",
-            selectedCheckpoint && "hidden sm:flex"
+            "pointer-events-none absolute bottom-[max(1.85rem,calc(env(safe-area-inset-bottom)+1.5rem))] left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-2.5 md:bottom-5",
+            (selectedCheckpoint || explorerOpen) && "hidden md:flex"
           )}
         >
           {/* Quick Spot Action Popover */}
@@ -1437,6 +1752,8 @@ export function MeowIiumApp() {
           cats={selectedCheckpointCats}
           announcements={selectedCheckpointAnnouncements}
           isAdmin={isAdmin}
+          explorerActive={explorerActive}
+          distanceMeters={selectedCheckpointDistanceMeters}
           onClose={() => setSelectedCheckpointId(null)}
           onSelectCat={(cat) => handleInspectCat(cat)}
           onAddCatHere={(cpId) => handleOpenAddCat(cpId)}
@@ -1510,13 +1827,24 @@ export function MeowIiumApp() {
         onSubmitCheckpoint={handleSubmitNewCheckpoint}
       />
 
-      <AdminAuthDialog
-        open={adminDialogOpen}
-        onOpenChange={setAdminDialogOpen}
+      <UserAuthDialog
+        open={authDialogOpen}
+        onOpenChange={setAuthDialogOpen}
+        initialTab={authDialogTab}
         mode={dataMode}
         user={authUser}
+        demoExplorer={demoExplorer}
+        userProfile={userProfile}
         isAdmin={isAdmin}
+        onToggleDemoExplorer={(next) => {
+          setDemoExplorer(next);
+          if (!next) {
+            setDemoAdmin(false);
+          }
+        }}
         onToggleDemoAdmin={setDemoAdmin}
+        onChangeAvatarGender={handleChangeAvatarGender}
+        onRequestLocation={requestLiveLocation}
         onAuthFeedback={showToast}
       />
 

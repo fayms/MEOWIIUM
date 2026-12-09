@@ -84,6 +84,16 @@ create table if not exists public.feeding_logs (
   created_at timestamptz not null default now()
 );
 
+-- 6. Beta Explorer User Profiles (Google / Telegram / Email preferences)
+create table if not exists public.user_profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  display_name text not null default 'IIUM Explorer',
+  auth_provider text not null default 'google',
+  avatar_gender text not null default 'male' check (avatar_gender in ('male', 'female')),
+  is_beta_tester boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
 -- Indexes (cover all FK columns and common filter predicates)
 create index if not exists idx_cats_checkpoint on public.cats(checkpoint_id);
 create index if not exists idx_cats_status on public.cats(status);
@@ -103,12 +113,14 @@ grant select, insert on public.cat_photos to anon, authenticated;
 grant delete on public.cat_photos to authenticated;
 grant select, insert, update on public.announcements to anon, authenticated;
 grant select, insert on public.feeding_logs to anon, authenticated;
+grant select, insert, update on public.user_profiles to authenticated;
 
 alter table public.checkpoints enable row level security;
 alter table public.cats enable row level security;
 alter table public.cat_photos enable row level security;
 alter table public.announcements enable row level security;
 alter table public.feeding_logs enable row level security;
+alter table public.user_profiles enable row level security;
 
 create policy "Public read checkpoints"
   on public.checkpoints for select
@@ -211,6 +223,22 @@ create policy "Community insert feeding_logs"
   on public.feeding_logs for insert
   to anon, authenticated
   with check (char_length(trim(fed_by)) > 0);
+
+create policy "Users read own profile"
+  on public.user_profiles for select
+  to authenticated
+  using ((select auth.uid()) = id);
+
+create policy "Users insert own profile"
+  on public.user_profiles for insert
+  to authenticated
+  with check ((select auth.uid()) = id);
+
+create policy "Users update own profile"
+  on public.user_profiles for update
+  to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
 -- Automatic Feeding Log Trigger (keeps checkpoint feeding status in sync server-side)
 create or replace function public.sync_checkpoint_on_feeding_log()

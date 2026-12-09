@@ -6,24 +6,37 @@ import {
   Building2,
   Check,
   Compass,
+  Gauge,
   Layers,
+  LocateFixed,
   MapPinPlus,
   Moon,
-  Mountain,
   Move,
-  Sparkles,
   Sun,
   Sunset,
   X,
 } from "lucide-react";
-import type { Announcement, Cat, Checkpoint } from "@/types/database";
+import type {
+  Announcement,
+  AvatarGender,
+  Cat,
+  Checkpoint,
+  LiveLocation,
+} from "@/types/database";
 import { IIUM_CENTER } from "@/lib/seed-data";
+import {
+  formatDistanceMeters,
+  haversineDistanceMeters,
+  INTERACTION_RADIUS_METERS,
+} from "@/lib/geo";
+import {
+  getDefaultGraphicsQuality,
+  getTargetPixelRatio,
+  type GraphicsQualityMode,
+} from "@/lib/map-quality";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type {
-  Iium3DWorldController,
-  LivingQualityMode,
-} from "./iium-3d-world-layer";
+import type { Iium3DWorldController } from "./iium-3d-world-layer";
 
 export type MapStyleKey = "immersive" | "liberty" | "positron" | "satellite";
 export type AtmosphereMode = "day" | "golden" | "night";
@@ -153,14 +166,16 @@ function applyImmersiveStyle(
   isImmersive: boolean,
   atmosphere: AtmosphereMode,
   show3D: boolean,
-  showTerrain: boolean
+  quality: GraphicsQualityMode
 ) {
   const style = map.getStyle();
   if (!style?.layers) return;
 
   const p = ATMOSPHERE_PALETTES[atmosphere];
+  const isPerformance = quality === "performance";
+  const isUltra = quality === "ultra";
 
-  // Atmospheric horizon fog & directional sunlight
+  // Atmospheric horizon fog & crisp directional sunlight
   try {
     if (isImmersive) {
       map.setSky({
@@ -170,12 +185,14 @@ function applyImmersiveStyle(
         "sky-horizon-blend": 0.65,
         "horizon-fog-blend": 0.72,
         "fog-ground-blend": 0.52,
-        "atmosphere-blend": 0.65,
+        "atmosphere-blend": isPerformance ? 0.35 : 0.65,
       });
       map.setLight({
         anchor: "viewport",
         color: p.lightColor,
-        intensity: p.lightIntensity,
+        intensity: isUltra
+          ? Math.min(0.68, p.lightIntensity + 0.08)
+          : p.lightIntensity,
         position: [1.35, 210, 38],
       });
     } else {
@@ -237,74 +254,25 @@ function applyImmersiveStyle(
             } else {
               map.setPaintProperty(layer.id, "line-color", p.road);
             }
+            if (id.includes("path") || id.includes("footway") || id.includes("pedestrian")) {
+              map.setPaintProperty(layer.id, "line-width", [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                15,
+                1.4,
+                17.5,
+                3.2,
+                20.5,
+                6.2,
+              ]);
+            }
           }
         }
       } catch {
         // Skip layers whose paint properties are expression-locked or incompatible
       }
     }
-  }
-
-  // True 3D Gombak valley topography (DEM terrain mesh + rich topographic hillshade)
-  try {
-    if (!map.getSource("iium-dem")) {
-      map.addSource("iium-dem", {
-        type: "raster-dem",
-        tiles: [
-          "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
-        ],
-        encoding: "terrarium",
-        tileSize: 256,
-        maxzoom: 15,
-      });
-    }
-    if (showTerrain) {
-      map.setTerrain({ source: "iium-dem", exaggeration: 1.35 });
-    } else {
-      map.setTerrain(null);
-    }
-
-    if (isImmersive) {
-      if (!map.getLayer("iium-hillshade")) {
-        const firstBuildingOrSymbol = style.layers.find(
-          (l) => l.type === "fill-extrusion" || l.type === "symbol"
-        )?.id;
-        map.addLayer(
-          {
-            id: "iium-hillshade",
-            type: "hillshade",
-            source: "iium-dem",
-            paint: {
-              "hillshade-exaggeration": showTerrain
-                ? atmosphere === "night"
-                  ? 0.34
-                  : 0.56
-                : 0.22,
-              "hillshade-shadow-color":
-                atmosphere === "night" ? "#020617" : "#5e6e5c",
-              "hillshade-highlight-color":
-                atmosphere === "golden" ? "#ffedd5" : "#ffffff",
-              "hillshade-accent-color": "#7b8f77",
-              "hillshade-illumination-direction": 315,
-            },
-          },
-          firstBuildingOrSymbol
-        );
-      } else {
-        map.setLayoutProperty(
-          "iium-hillshade",
-          "visibility",
-          showTerrain ? "visible" : "none"
-        );
-        map.setPaintProperty(
-          "iium-hillshade",
-          "hillshade-exaggeration",
-          atmosphere === "night" ? 0.34 : 0.56
-        );
-      }
-    }
-  } catch {
-    // Ignore if DEM tiles are blocked or style is mid-transition
   }
 
   // Sync & sculpt 3D buildings with refined architectural height scaling
@@ -332,7 +300,8 @@ function applyImmersiveStyle(
         : "#2f8f85";
 
   const ensureTealRoofCaps = (sourceName: string, sourceLayer: string) => {
-    if (!isImmersive || !show3D) {
+    // Skip extra roof-cap pass in Performance mode to halve extrusion overdraw
+    if (!isImmersive || !show3D || isPerformance) {
       if (map.getLayer("iium-teal-roof-caps")) {
         map.setLayoutProperty("iium-teal-roof-caps", "visibility", "none");
       }
@@ -394,7 +363,7 @@ function applyImmersiveStyle(
         "visibility",
         show3D ? "visible" : "none"
       );
-      const src = (layer as { source?: string; "source-layer"?: string });
+      const src = layer as { source?: string; "source-layer"?: string };
       if (!capSource && src.source && src["source-layer"]) {
         capSource = { source: src.source, sourceLayer: src["source-layer"] };
       }
@@ -402,11 +371,15 @@ function applyImmersiveStyle(
         try {
           map.setPaintProperty(layer.id, "fill-extrusion-color", sculptedColor);
           map.setPaintProperty(layer.id, "fill-extrusion-height", sculptedHeight);
-          map.setPaintProperty(layer.id, "fill-extrusion-opacity", 0.96);
+          map.setPaintProperty(
+            layer.id,
+            "fill-extrusion-opacity",
+            isUltra ? 0.98 : 0.94
+          );
           map.setPaintProperty(
             layer.id,
             "fill-extrusion-vertical-gradient",
-            true
+            !isPerformance
           );
         } catch {
           // Ignore if paint property cannot be overridden
@@ -437,7 +410,7 @@ function applyImmersiveStyle(
             : ["coalesce", ["get", "render_height"], 12],
           "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
           "fill-extrusion-opacity": isImmersive ? 0.94 : 0.78,
-          "fill-extrusion-vertical-gradient": true,
+          "fill-extrusion-vertical-gradient": !isPerformance,
         },
       },
       firstSymbolLayer
@@ -460,11 +433,42 @@ interface IiumCatMapProps {
   onUpdateMoveCoords?: (coords: { lat: number; lng: number }) => void;
   onConfirmMoveCheckpoint?: () => void;
   onCancelMoveCheckpoint?: () => void;
+  explorerActive?: boolean;
+  explorerLocation?: LiveLocation | null;
+  explorerGender?: AvatarGender;
+  isFollowingUser?: boolean;
+  onToggleFollowUser?: (next: boolean) => void;
   flyToTarget: { lng: number; lat: number; ts: number } | null;
   discoveredCatIds?: Set<string>;
 }
 
-export function IiumCatMap({
+const QUALITY_OPTIONS: Array<{
+  value: GraphicsQualityMode;
+  label: string;
+  shortLabel: string;
+  title: string;
+}> = [
+  {
+    value: "performance",
+    label: "Performance",
+    shortLabel: "Perf",
+    title: "DPR 1x, OSM 3D buildings only, lowest GPU load",
+  },
+  {
+    value: "balanced",
+    label: "Balanced",
+    shortLabel: "Balanced",
+    title: "DPR <= 1.5x, zoom-LOD landmarks & batched buildings",
+  },
+  {
+    value: "ultra",
+    label: "Ultra",
+    shortLabel: "Ultra",
+    title: "DPR <= 2x, all landmarks from zoom 14.5 + live campus motion",
+  },
+];
+
+export const IiumCatMap = React.memo(function IiumCatMap({
   checkpoints,
   cats,
   announcements,
@@ -479,6 +483,11 @@ export function IiumCatMap({
   onUpdateMoveCoords,
   onConfirmMoveCheckpoint,
   onCancelMoveCheckpoint,
+  explorerActive = false,
+  explorerLocation = null,
+  explorerGender = "male",
+  isFollowingUser = false,
+  onToggleFollowUser,
   flyToTarget,
 }: IiumCatMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -491,37 +500,63 @@ export function IiumCatMap({
   const onMapClickRef = useRef(onMapClickForNewCheckpoint);
   const onUpdateMoveCoordsRef = useRef(onUpdateMoveCoords);
   const onSelectRef = useRef(onSelectCheckpoint);
+  const onToggleFollowRef = useRef(onToggleFollowUser);
+  const wasFollowingRef = useRef(false);
 
   const [mapStyle, setMapStyle] = useState<MapStyleKey>("immersive");
   const [atmosphere, setAtmosphere] = useState<AtmosphereMode>("day");
-  const [livingQuality, setLivingQuality] = useState<LivingQualityMode>(() => {
-    if (
-      typeof window !== "undefined" &&
-      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    ) {
-      return "lite";
-    }
-    return "full";
-  });
+  const [quality, setQuality] = useState<GraphicsQualityMode>(
+    getDefaultGraphicsQuality
+  );
   const [show3DBuildings, setShow3DBuildings] = useState(true);
-  const [showTerrain, setShowTerrain] = useState(true);
   const [mapReady, setMapReady] = useState(false);
   const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
 
   const mapStyleRef = useRef(mapStyle);
   const atmosphereRef = useRef(atmosphere);
-  const livingQualityRef = useRef(livingQuality);
+  const qualityRef = useRef(quality);
   const show3DBuildingsRef = useRef(show3DBuildings);
-  const showTerrainRef = useRef(showTerrain);
+  const explorerPropsRef = useRef({
+    explorerActive,
+    explorerLocation,
+    explorerGender,
+  });
+  explorerPropsRef.current = {
+    explorerActive,
+    explorerLocation,
+    explorerGender,
+  };
   const unmountedRef = useRef(false);
   const attachEpochRef = useRef(0);
+
+  const syncExplorerToLayer = () => {
+    const {
+      explorerActive: active,
+      explorerLocation: loc,
+      explorerGender: gender,
+    } = explorerPropsRef.current;
+    if (!world3DRef.current) return;
+    if (!active || !loc) {
+      world3DRef.current.setExplorerState(null);
+      return;
+    }
+    world3DRef.current.setExplorerState({
+      active: true,
+      lng: loc.lng,
+      lat: loc.lat,
+      heading: loc.heading,
+      speed: loc.speed,
+      gender,
+    });
+  };
 
   const attach3DWorld = async (map: maplibregl.Map) => {
     if (mapStyleRef.current === "satellite" || unmountedRef.current) return;
     if (map.getLayer("iium-3d-living-world")) {
       world3DRef.current?.setAtmosphere(atmosphereRef.current);
-      world3DRef.current?.setQuality(livingQualityRef.current);
+      world3DRef.current?.setQuality(qualityRef.current);
       world3DRef.current?.setVisible(show3DBuildingsRef.current);
+      syncExplorerToLayer();
       return;
     }
 
@@ -540,11 +575,12 @@ export function IiumCatMap({
 
       const controller = createIium3DWorldLayer(
         atmosphereRef.current,
-        livingQualityRef.current
+        qualityRef.current
       );
       controller.setVisible(show3DBuildingsRef.current);
       world3DRef.current = controller;
       map.addLayer(controller.layer);
+      syncExplorerToLayer();
     } catch (err) {
       if (!unmountedRef.current) {
         console.warn("Failed to dynamically load 3D world layer:", err);
@@ -557,9 +593,21 @@ export function IiumCatMap({
   }, [mapStyle]);
 
   useEffect(() => {
-    livingQualityRef.current = livingQuality;
-    world3DRef.current?.setQuality(livingQuality);
-  }, [livingQuality]);
+    qualityRef.current = quality;
+    world3DRef.current?.setQuality(quality);
+    const map = mapRef.current;
+    if (!map) return;
+    map.setPixelRatio(getTargetPixelRatio(quality));
+    if (map.isStyleLoaded()) {
+      applyImmersiveStyle(
+        map,
+        mapStyleRef.current === "immersive",
+        atmosphereRef.current,
+        show3DBuildingsRef.current,
+        quality
+      );
+    }
+  }, [quality]);
 
   useEffect(() => {
     atmosphereRef.current = atmosphere;
@@ -571,7 +619,7 @@ export function IiumCatMap({
       mapStyleRef.current === "immersive",
       atmosphere,
       show3DBuildingsRef.current,
-      showTerrainRef.current
+      qualityRef.current
     );
   }, [atmosphere]);
 
@@ -585,23 +633,9 @@ export function IiumCatMap({
       mapStyleRef.current === "immersive",
       atmosphereRef.current,
       show3DBuildings,
-      showTerrainRef.current
+      qualityRef.current
     );
   }, [show3DBuildings]);
-
-  useEffect(() => {
-    showTerrainRef.current = showTerrain;
-    const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    applyImmersiveStyle(
-      map,
-      mapStyleRef.current === "immersive",
-      atmosphereRef.current,
-      show3DBuildingsRef.current,
-      showTerrain
-    );
-    world3DRef.current?.syncTerrain();
-  }, [showTerrain]);
 
   useEffect(() => {
     isPlacingRef.current = isPlacingCheckpoint;
@@ -622,6 +656,54 @@ export function IiumCatMap({
   useEffect(() => {
     onSelectRef.current = onSelectCheckpoint;
   }, [onSelectCheckpoint]);
+
+  useEffect(() => {
+    onToggleFollowRef.current = onToggleFollowUser;
+  }, [onToggleFollowUser]);
+
+  // Sync live Explorer 3D avatar & 40m radar pulse
+  useEffect(() => {
+    if (!world3DRef.current) return;
+    if (!explorerActive || !explorerLocation) {
+      world3DRef.current.setExplorerState(null);
+      return;
+    }
+    world3DRef.current.setExplorerState({
+      active: true,
+      lng: explorerLocation.lng,
+      lat: explorerLocation.lat,
+      heading: explorerLocation.heading,
+      speed: explorerLocation.speed,
+      gender: explorerGender,
+    });
+  }, [explorerActive, explorerLocation, explorerGender, mapReady]);
+
+  // Smooth chase-camera follow when Explorer Mode + Follow Me is enabled
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !explorerActive || !explorerLocation || !isFollowingUser) {
+      wasFollowingRef.current = false;
+      return;
+    }
+
+    if (!wasFollowingRef.current) {
+      wasFollowingRef.current = true;
+      map.flyTo({
+        center: [explorerLocation.lng, explorerLocation.lat],
+        zoom: Math.max(map.getZoom(), 18.8),
+        pitch: show3DBuildingsRef.current ? 60 : 0,
+        padding: { top: 80, bottom: 120, left: 20, right: 20 },
+        duration: 850,
+        essential: true,
+      });
+    } else {
+      map.easeTo({
+        center: [explorerLocation.lng, explorerLocation.lat],
+        duration: 700,
+        essential: true,
+      });
+    }
+  }, [explorerActive, explorerLocation, isFollowingUser]);
 
   // Group cats & alerts by checkpoint
   const checkpointStats = useMemo(() => {
@@ -662,6 +744,7 @@ export function IiumCatMap({
 
     unmountedRef.current = false;
     const markers = markersRef.current;
+    const initialQuality = qualityRef.current;
     const map = new maplibregl.Map({
       container: containerRef.current,
       style: MAP_STYLES.immersive.style,
@@ -670,9 +753,13 @@ export function IiumCatMap({
       pitch: 58,
       bearing: -18,
       minZoom: 13.5,
-      maxZoom: 19.2,
+      maxZoom: 20.5,
       maxPitch: 68,
       attributionControl: false,
+      pixelRatio: getTargetPixelRatio(initialQuality),
+      canvasContextAttributes: {
+        antialias: initialQuality !== "performance",
+      },
       maxBounds: [
         [101.716, 3.236],
         [101.754, 3.269],
@@ -690,7 +777,7 @@ export function IiumCatMap({
         mapStyleRef.current === "immersive",
         atmosphereRef.current,
         show3DBuildingsRef.current,
-        showTerrainRef.current
+        qualityRef.current
       );
       void attach3DWorld(map);
       setMapReady(true);
@@ -702,13 +789,9 @@ export function IiumCatMap({
         mapStyleRef.current === "immersive",
         atmosphereRef.current,
         show3DBuildingsRef.current,
-        showTerrainRef.current
+        qualityRef.current
       );
       void attach3DWorld(map);
-    };
-
-    const handleIdle = () => {
-      world3DRef.current?.syncTerrain();
     };
 
     const handleClick = (e: maplibregl.MapMouseEvent) => {
@@ -725,10 +808,14 @@ export function IiumCatMap({
       }
     };
 
+    const handleDragStart = () => {
+      onToggleFollowRef.current?.(false);
+    };
+
     map.on("load", handleLoad);
     map.on("style.load", handleStyleLoad);
-    map.on("idle", handleIdle);
     map.on("click", handleClick);
+    map.on("dragstart", handleDragStart);
 
     mapRef.current = map;
 
@@ -737,8 +824,8 @@ export function IiumCatMap({
       attachEpochRef.current += 1;
       map.off("load", handleLoad);
       map.off("style.load", handleStyleLoad);
-      map.off("idle", handleIdle);
       map.off("click", handleClick);
+      map.off("dragstart", handleDragStart);
       try {
         if (map.getLayer("iium-3d-living-world")) {
           map.removeLayer("iium-3d-living-world");
@@ -754,6 +841,8 @@ export function IiumCatMap({
       map.remove();
       mapRef.current = null;
     };
+    // Mount MapLibre GL instance once; live updates flow through refs and dedicated effects.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Update cursor when placing or relocating a checkpoint
@@ -869,23 +958,41 @@ export function IiumCatMap({
       const needsRefill = cp.food_status === "needs_refill";
       const isLow = cp.food_status === "low";
 
+      const distMeters =
+        explorerActive && explorerLocation
+          ? haversineDistanceMeters(
+              explorerLocation.lat,
+              explorerLocation.lng,
+              cp.lat,
+              cp.lng
+            )
+          : null;
+      const isInRange =
+        distMeters !== null && distMeters <= INTERACTION_RADIUS_METERS;
+
       const ringColor = isMissing
         ? "#ef4444"
-        : needsRefill
-          ? "#f97316"
-          : isLow
-            ? "#f59e0b"
-            : "#10b981";
+        : isInRange
+          ? "#059669"
+          : needsRefill
+            ? "#f97316"
+            : isLow
+              ? "#f59e0b"
+              : "#10b981";
 
-      const moodBadge = isMissing
-        ? `<span class="mb-0.5 rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[9px] font-black tracking-wide text-white shadow-md">🚨 MISSING</span>`
-        : needsRefill
-          ? `<span class="mb-0.5 rounded-full bg-[#f97316] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-md">🍖 Refill</span>`
-          : stat?.hasAdoption
-            ? `<span class="mb-0.5 rounded-full bg-[#ec4899] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-md">💛 Adopt</span>`
-            : cpCats.length > 0
-              ? `<span class="mb-0.5 rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-extrabold text-[#0f766e] shadow-sm border border-[#d1fae5]">💚 Fed</span>`
-              : "";
+      const moodBadge = isInRange
+        ? `<span class="mb-0.5 rounded-full bg-[#059669] px-2 py-0.5 text-[9px] font-black tracking-wide text-white shadow-md ring-2 ring-white">✨ In Range · ${Math.max(1, Math.round(distMeters!))}m</span>`
+        : isMissing
+          ? `<span class="mb-0.5 rounded-full bg-[#ef4444] px-1.5 py-0.5 text-[9px] font-black tracking-wide text-white shadow-md">🚨 MISSING</span>`
+          : needsRefill
+            ? `<span class="mb-0.5 rounded-full bg-[#f97316] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-md">🍖 Refill</span>`
+            : stat?.hasAdoption
+              ? `<span class="mb-0.5 rounded-full bg-[#ec4899] px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-md">💛 Adopt</span>`
+              : distMeters !== null
+                ? `<span class="mb-0.5 rounded-full bg-[#182320]/85 px-1.5 py-0.5 text-[9px] font-bold text-white shadow-sm">${formatDistanceMeters(distMeters)}</span>`
+                : cpCats.length > 0
+                  ? `<span class="mb-0.5 rounded-full bg-white/95 px-1.5 py-0.5 text-[9px] font-extrabold text-[#0f766e] shadow-sm border border-[#d1fae5]">💚 Fed</span>`
+                  : "";
 
       const el = document.createElement("button");
       el.type = "button";
@@ -966,6 +1073,8 @@ export function IiumCatMap({
     checkpointStats,
     selectedCheckpointId,
     movingCheckpoint?.id,
+    explorerActive,
+    explorerLocation,
     mapReady,
   ]);
 
@@ -982,6 +1091,19 @@ export function IiumCatMap({
   };
 
   const handleRecenter = () => {
+    if (explorerActive && explorerLocation) {
+      onToggleFollowUser?.(true);
+      mapRef.current?.flyTo({
+        center: [explorerLocation.lng, explorerLocation.lat],
+        zoom: 18.8,
+        pitch: show3DBuildings ? 60 : 0,
+        padding: { top: 80, bottom: 120, left: 20, right: 20 },
+        duration: 850,
+        essential: true,
+      });
+      return;
+    }
+
     mapRef.current?.flyTo({
       center: IIUM_CENTER,
       zoom: 16.3,
@@ -1079,9 +1201,13 @@ export function IiumCatMap({
       )}
 
       {/* Mobile Compact Map Controls (Bottom-Left above dock) */}
-      <div className="absolute bottom-[calc(7.1rem+env(safe-area-inset-bottom))] left-3 z-10 flex flex-col items-start gap-2 sm:hidden">
+      <div className="absolute bottom-[calc(7.1rem+env(safe-area-inset-bottom))] left-3 z-10 flex flex-col items-start gap-2 md:hidden">
         {mobileControlsOpen && (
-          <div className="flex w-[calc(100vw-1.5rem)] max-w-[300px] flex-col gap-2 rounded-2xl border border-white/85 bg-white/95 p-2.5 shadow-xl backdrop-blur-md">
+          <div
+            onTouchMove={(e) => e.stopPropagation()}
+            onWheel={(e) => e.stopPropagation()}
+            className="flex w-[calc(100vw-1.5rem)] max-w-[320px] flex-col gap-2 rounded-2xl border border-white/85 bg-white/95 p-2.5 shadow-xl backdrop-blur-md"
+          >
             <div className="flex flex-wrap items-center gap-1.5">
               <Button
                 type="button"
@@ -1089,34 +1215,34 @@ export function IiumCatMap({
                 variant={show3DBuildings ? "default" : "outline"}
                 aria-pressed={show3DBuildings}
                 onClick={handleToggle3DBuildings}
-                className="h-7 rounded-full px-2.5 text-[11px] font-bold"
+                className="min-h-11 touch-manipulation rounded-full px-3 text-[11px] font-bold"
               >
-                <Building2 className="size-3" />
+                <Building2 className="size-3.5" />
                 3D
               </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={showTerrain ? "default" : "outline"}
-                aria-pressed={showTerrain}
-                onClick={() => setShowTerrain((t) => !t)}
-                className="h-7 rounded-full px-2.5 text-[11px] font-bold"
+              <div
+                role="group"
+                aria-label="Graphics quality preset"
+                className="flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 p-0.5"
               >
-                <Mountain className="size-3" />
-                Terrain
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={livingQuality === "full" ? "default" : "outline"}
-                onClick={() =>
-                  setLivingQuality((q) => (q === "full" ? "lite" : "full"))
-                }
-                className="h-7 rounded-full px-2.5 text-[11px] font-bold"
-              >
-                <Sparkles className="size-3" />
-                {livingQuality === "full" ? "Live 3D" : "Lite 3D"}
-              </Button>
+                {QUALITY_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    title={opt.title}
+                    aria-pressed={quality === opt.value}
+                    onClick={() => setQuality(opt.value)}
+                    className={cn(
+                      "min-h-10 touch-manipulation rounded-full px-2.5 py-1 text-[10.5px] font-bold transition cursor-pointer",
+                      quality === opt.value
+                        ? "bg-primary text-primary-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                ))}
+              </div>
               {mapStyle === "immersive" && (
                 <div className="flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 p-0.5">
                   {(
@@ -1132,13 +1258,13 @@ export function IiumCatMap({
                       title={label}
                       onClick={() => setAtmosphere(mode)}
                       className={cn(
-                        "flex size-6 items-center justify-center rounded-full transition cursor-pointer",
+                        "flex min-h-10 min-w-10 touch-manipulation items-center justify-center rounded-full transition cursor-pointer",
                         atmosphere === mode
                           ? "bg-[#182320] text-[#fef3c7] shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
                       )}
                     >
-                      <Icon className="size-3" />
+                      <Icon className="size-3.5" />
                     </button>
                   ))}
                 </div>
@@ -1152,7 +1278,7 @@ export function IiumCatMap({
                   type="button"
                   onClick={() => handleChangeStyle(key)}
                   className={cn(
-                    "flex-1 rounded-lg px-2 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all cursor-pointer",
+                    "min-h-10 touch-manipulation flex-1 rounded-lg px-2 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all cursor-pointer",
                     mapStyle === key
                       ? "bg-primary text-primary-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -1166,15 +1292,31 @@ export function IiumCatMap({
         )}
 
         <div className="flex items-center gap-1.5">
+          {explorerActive && (
+            <Button
+              type="button"
+              size="sm"
+              variant={isFollowingUser ? "default" : "outline"}
+              onClick={() => onToggleFollowUser?.(!isFollowingUser)}
+              aria-label="Toggle GPS follow camera"
+              aria-pressed={isFollowingUser}
+              className={cn(
+                "min-h-11 min-w-11 touch-manipulation rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
+                !isFollowingUser && "border-white/80 bg-white/92"
+              )}
+            >
+              <LocateFixed className="size-4" />
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={handleRecenter}
             aria-label="Recenter map to IIUM"
-            className="h-8 rounded-full border-white/80 bg-white/92 px-2.5 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
+            className="min-h-11 min-w-11 touch-manipulation rounded-full border-white/80 bg-white/92 px-3 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
           >
-            <Compass className="size-3.5 text-primary" />
+            <Compass className="size-4 text-primary" />
           </Button>
           <Button
             type="button"
@@ -1184,25 +1326,41 @@ export function IiumCatMap({
             aria-expanded={mobileControlsOpen}
             onClick={() => setMobileControlsOpen((v) => !v)}
             className={cn(
-              "h-8 rounded-full px-2.5 text-xs font-bold shadow-lg backdrop-blur-md",
+              "min-h-11 min-w-11 touch-manipulation rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
               !mobileControlsOpen && "border-white/80 bg-white/92"
             )}
           >
-            <Layers className="size-3.5" />
+            <Layers className="size-4" />
             <span>3D</span>
           </Button>
         </div>
       </div>
 
       {/* Floating Map Controls (Bottom-Left Desktop) */}
-      <div className="absolute bottom-5 left-3.5 z-10 hidden flex-col items-start gap-2 sm:flex">
+      <div className="absolute bottom-5 left-3.5 z-10 hidden flex-col items-start gap-2 md:flex">
         <div className="flex items-center gap-1.5">
+          {explorerActive && (
+            <Button
+              type="button"
+              size="sm"
+              variant={isFollowingUser ? "default" : "outline"}
+              aria-pressed={isFollowingUser}
+              onClick={() => onToggleFollowUser?.(!isFollowingUser)}
+              className={cn(
+                "min-h-11 touch-manipulation rounded-full px-3.5 text-xs font-bold shadow-lg backdrop-blur-md",
+                !isFollowingUser && "border-white/80 bg-white/90"
+              )}
+            >
+              <LocateFixed className="size-3.5" />
+              {isFollowingUser ? "Following GPS" : "Follow Me"}
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
             variant="outline"
             onClick={handleRecenter}
-            className="h-8 rounded-full border-white/80 bg-white/90 px-3 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
+            className="min-h-11 touch-manipulation rounded-full border-white/80 bg-white/90 px-3.5 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
           >
             <Compass className="size-3.5 text-primary" />
             Recenter
@@ -1222,38 +1380,33 @@ export function IiumCatMap({
             3D
           </Button>
 
-          <Button
-            type="button"
-            size="sm"
-            variant={showTerrain ? "default" : "outline"}
-            aria-pressed={showTerrain}
-            onClick={() => setShowTerrain((t) => !t)}
-            title="Toggle 3D Gombak terrain topography and elevation"
-            className={cn(
-              "h-8 rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
-              !showTerrain && "border-white/80 bg-white/90"
-            )}
+          {/* 3-Mode Graphics Quality Preset Toggle */}
+          <div
+            role="group"
+            aria-label="Graphics quality preset"
+            className="flex items-center gap-0.5 rounded-full border border-white/80 bg-white/90 p-0.5 shadow-lg backdrop-blur-md"
           >
-            <Mountain className="size-3.5" />
-            Terrain
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
-            variant={livingQuality === "full" ? "default" : "outline"}
-            onClick={() =>
-              setLivingQuality((q) => (q === "full" ? "lite" : "full"))
-            }
-            title="Toggle animated water, traffic, walkers, and swaying trees"
-            className={cn(
-              "h-8 rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
-              livingQuality !== "full" && "border-white/80 bg-white/90"
-            )}
-          >
-            <Sparkles className="size-3.5" />
-            {livingQuality === "full" ? "Live 3D" : "Lite 3D"}
-          </Button>
+            <span className="flex items-center pl-2 pr-1 text-[10.5px] font-bold text-muted-foreground">
+              <Gauge className="size-3.5 text-primary" />
+            </span>
+            {QUALITY_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                title={opt.title}
+                aria-pressed={quality === opt.value}
+                onClick={() => setQuality(opt.value)}
+                className={cn(
+                  "h-7 rounded-full px-2.5 text-[11px] font-bold transition cursor-pointer",
+                  quality === opt.value
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
           {/* Day / Golden Hour / Night Atmosphere Toggle */}
           {mapStyle === "immersive" && (
@@ -1338,4 +1491,4 @@ export function IiumCatMap({
       </div>
     </div>
   );
-}
+});

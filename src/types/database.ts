@@ -27,6 +27,26 @@ export type AnnouncementType =
 
 export type AnnouncementStatus = "active" | "resolved";
 
+export type AvatarGender = "male" | "female";
+
+export interface UserProfile {
+  id: string;
+  display_name: string;
+  auth_provider: string;
+  avatar_gender: AvatarGender;
+  is_beta_tester: boolean;
+  updated_at: string;
+}
+
+export interface LiveLocation {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  heading: number | null;
+  speed: number | null;
+  timestamp: number;
+}
+
 export interface Checkpoint {
   id: string;
   name: string;

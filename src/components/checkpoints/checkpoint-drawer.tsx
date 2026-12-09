@@ -8,10 +8,13 @@ import {
   Clock,
   ExternalLink,
   Heart,
+  ImagePlus,
   MapPin,
   Megaphone,
   Move,
+  Navigation,
   Scissors,
+  Sparkles,
   Trash2,
   Utensils,
   X,
@@ -21,6 +24,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
+import {
+  formatDistanceMeters,
+  INTERACTION_RADIUS_METERS,
+} from "@/lib/geo";
 import type { Announcement, Cat, Checkpoint, FoodStatus } from "@/types/database";
 import { cn, formatTimeAgo } from "@/lib/utils";
 
@@ -48,6 +55,8 @@ interface CheckpointDrawerProps {
   cats: Cat[];
   announcements: Announcement[];
   isAdmin?: boolean;
+  explorerActive?: boolean;
+  distanceMeters?: number | null;
   onClose: () => void;
   onSelectCat: (cat: Cat) => void;
   onAddCatHere: (checkpointId: string) => void;
@@ -66,6 +75,8 @@ export function CheckpointDrawer({
   cats,
   announcements,
   isAdmin = false,
+  explorerActive = false,
+  distanceMeters = null,
   onClose,
   onSelectCat,
   onAddCatHere,
@@ -89,6 +100,10 @@ export function CheckpointDrawer({
   const catMeta = CATEGORY_LABELS[checkpoint.category];
   const foodMeta = FOOD_STATUS_META[checkpoint.food_status];
   const activeAnns = announcements.filter((a) => a.status === "active");
+  const isWithinInteractionRange =
+    explorerActive &&
+    distanceMeters !== null &&
+    distanceMeters <= INTERACTION_RADIUS_METERS;
 
   const handleQuickFeed = async (status: FoodStatus) => {
     setIsUpdatingFeed(true);
@@ -113,9 +128,13 @@ export function CheckpointDrawer({
   };
 
   return (
-    <aside className="absolute inset-x-0 bottom-0 top-auto z-30 flex max-h-[68dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-b-0 border-border bg-background/97 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-md sm:inset-x-auto sm:right-3 sm:top-3 sm:bottom-3 sm:max-h-none sm:w-[390px] sm:rounded-2xl sm:border-b sm:pb-0">
+    <aside
+      onTouchMove={(e) => e.stopPropagation()}
+      onWheel={(e) => e.stopPropagation()}
+      className="fixed inset-x-0 bottom-0 top-auto z-30 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-background/97 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-md md:absolute md:inset-x-auto md:right-3 md:top-3 md:bottom-3 md:max-h-none md:w-[390px] md:rounded-2xl md:border-b md:pb-0"
+    >
       {/* Mobile Bottom-Sheet Grab Handle */}
-      <div className="flex justify-center bg-card pt-2 pb-0.5 sm:hidden">
+      <div className="flex justify-center bg-card pt-2 pb-0.5 md:hidden">
         <span className="h-1 w-10 rounded-full bg-border" />
       </div>
 
@@ -125,7 +144,7 @@ export function CheckpointDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close checkpoint panel"
-          className="absolute right-3 top-3 rounded-lg p-1.5 text-muted-foreground transition hover:bg-secondary hover:text-foreground cursor-pointer"
+          className="min-h-11 min-w-11 touch-manipulation absolute right-2 top-2 flex items-center justify-center rounded-xl text-muted-foreground transition hover:bg-secondary hover:text-foreground cursor-pointer"
         >
           <X className="size-4" />
         </button>
@@ -167,8 +186,90 @@ export function CheckpointDrawer({
       </div>
 
       {/* Scrollable Body */}
-      <ScrollArea className="flex-1">
+      <ScrollArea className="flex-1 touch-pan-y overscroll-contain">
         <div className="space-y-4 p-4">
+          {/* 40m Live Explorer Proximity Banner */}
+          {explorerActive && distanceMeters !== null && (
+            <div
+              className={cn(
+                "rounded-2xl border p-3 space-y-2.5",
+                isWithinInteractionRange
+                  ? "border-[#86efac] bg-gradient-to-r from-[#ecfdf5] to-[#e6f5f2]"
+                  : "border-border bg-[#faf7f2]"
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 text-xs font-extrabold",
+                    isWithinInteractionRange
+                      ? "text-[#059669]"
+                      : "text-foreground"
+                  )}
+                >
+                  {isWithinInteractionRange ? (
+                    <Sparkles className="size-3.5" />
+                  ) : (
+                    <Navigation className="size-3.5 text-primary" />
+                  )}
+                  {isWithinInteractionRange
+                    ? `In Range · ${formatDistanceMeters(distanceMeters)}`
+                    : `${formatDistanceMeters(distanceMeters)} away`}
+                </span>
+                <Badge
+                  variant={isWithinInteractionRange ? "emerald" : "secondary"}
+                  className="text-[10px]"
+                >
+                  {isWithinInteractionRange
+                    ? "40m Check-In Unlocked"
+                    : "Walk closer (<= 40m)"}
+                </Badge>
+              </div>
+
+              {isWithinInteractionRange ? (
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isUpdatingFeed}
+                    onClick={() => handleQuickFeed("stocked")}
+                    className="min-h-11 touch-manipulation flex-1 text-xs"
+                  >
+                    <Utensils className="size-3.5" />
+                    Quick Log Feeding
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="terracotta"
+                    onClick={() => onAddCatHere(checkpoint.id)}
+                    className="min-h-11 touch-manipulation text-xs"
+                  >
+                    <Camera className="size-3.5" />
+                    Spot Cat Here
+                  </Button>
+                  {cats[0] && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onSelectCat(cats[0])}
+                      className="min-h-11 touch-manipulation text-xs"
+                    >
+                      <ImagePlus className="size-3.5 text-primary" />
+                      Add Photo
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">
+                  {formatDistanceMeters(distanceMeters)} away — walk within 40m
+                  for one-tap live feeding &amp; sighting check-in.
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Quick Bowl & Feeding Log Box */}
           <div className="rounded-xl border border-border bg-card p-3 space-y-2.5">
             <div className="flex items-center justify-between">

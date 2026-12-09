@@ -96,7 +96,7 @@ body {
   bottom: 28px !important;
 }
 
-@media (max-width: 639px) {
+@media (max-width: 767px) {
   .maplibregl-ctrl-bottom-right {
     bottom: 112px !important;
     right: 4px !important;

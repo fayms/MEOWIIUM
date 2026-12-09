@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-09 23:35`
+- **Last Updated:** `2026-12-10 00:11`
 
 ## 1. Completed Milestones
 
@@ -21,6 +21,9 @@
 | 2026-12-09 | Phase 2 (CI/CD Sync) | Refreshed `gh` CLI token with `workflow` scope and pushed `.github/workflows/ci.yml` and `.github/workflows/release.yml` to `hazlamwoo/MEOWIIUM` (`main`) | `deploy-github-vercel` | GitHub `3041394` |
 | 2026-12-09 | Phase 3 (Feature Update) | Implemented `cat_photos` migration & admin RBAC RLS, 18 IIUM pixel sprite presets (8 new SVGs), public cat gallery + lightbox, collapsible area-grouped Cat Index, and Admin Move Checkpoint + Edit/Delete Cat controls | Implementation Agent | `supabase/feature-update-migration.sql`, `public/sprites/`, `src/lib/cat-sprites.ts`, `src/components/cats/`, `src/components/map/iium-cat-map.tsx` |
 | 2026-12-09 | Migration & Deployment | Applied `feature_update_cat_photos_and_admin_rbac` to live Supabase (`sxiyqurwaxliusegwkqm`), pushed `5a4a9cc` to `hazlamwoo/MEOWIIUM` (`main`), and deployed production `dpl_F1fvSkZDuMLAtW6uNd6F9u2VGhfm` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK`) | `deploy-github-vercel` | Supabase `cat_photos`, GitHub `5a4a9cc`, `https://meowiium.vercel.app` |
+| 2026-12-09 | Phase 3 / Phase 4 (Perf) | Removed 3D DEM terrain & idle render loop; added flat-plane anchoring, DPR clamping, batched OSM plinths/water, instanced traffic/walkers, priority Draco `.glb` loading + frustum culling, `Performance`/`Balanced`/`Ultra` quality switcher, and `React.memo` list cards | `performance-optimizer` / Implementation Agent | `src/components/map/iium-3d-world-layer.ts`, `src/components/map/iium-cat-map.tsx`, `src/lib/map-quality.ts`, `src/components/cats/cat-index-card.tsx`, `scripts/optimize-models.mjs` |
+| 2026-12-10 | Phase 3 (Beta Explorer & Mobile Overhaul) | Added Google + Telegram (`/api/auth/telegram` `HMAC-SHA256`) explorer auth (`user_profiles` RLS), Male/Female Three.js explorer avatars, `zoom: 20.5` chase camera (`pitch: 60`), 40m pulsing ground radar ring, 150m `NearbyCatsRadar`, removed Hungry/logged-out Nearby panels, and overhauled `< 768px` mobile top bar & `72dvh` thumb-zone bottom sheets | Implementation Agent | `supabase/beta-explorer-migration.sql`, `src/app/api/auth/telegram/route.ts`, `src/components/auth/user-auth-dialog.tsx`, `src/lib/user-avatar-3d.ts`, `src/components/radar/nearby-cats-radar.tsx`, `src/components/meow-iium-app.tsx` |
+| 2026-12-10 | Live Migration | Applied `beta_explorer_user_profiles` to live Supabase (`sxiyqurwaxliusegwkqm`) and verified `public.user_profiles` RLS policies & CHECK constraint | DevOps / Supabase MCP | Live `sxiyqurwaxliusegwkqm.public.user_profiles` |
 
 ## 2. Semantic Changelog
 
@@ -38,7 +41,8 @@
 - Role-based Admin Controls (`supabase/feature-update-migration.sql` + `cat_photos`), public Cat Photo Gallery with Lightbox & image uploader, collapsible Campus Area–grouped Meowdex Cat Index, and 8 new IIUM-themed pixel sprite SVGs (18 total presets in `src/lib/cat-sprites.ts`) replacing runtime canvas pixelation.
 
 #### Performance
-- Code-split `IiumCatMap` via `next/dynamic(..., { ssr: false })` and `iium-3d-world-layer.ts` via dynamic `import()`, reducing `/` First Load JS to `253 kB`.
+- Code-split `IiumCatMap` via `next/dynamic(..., { ssr: false })` and `iium-3d-world-layer.ts` via dynamic `import()`, reducing `/` First Load JS to `258 kB`.
+- Removed `raster-dem` / `setTerrain` / `queryTerrainElevation` and continuous `triggerRepaint()` idle loops; switched to flat-plane (`z = 0`) anchoring, DPR capping (`1x` / `1.5x` / `2x`), batched OSM water & courtyard geometry, 5-draw-call instanced vehicles/walkers, zoom-gated frustum-culled `.glb` landmarks with `DRACOLoader`, and `React.memo` list/map components.
 - Added deterministic Three.js WebGL resource disposal (`BufferGeometry`, `Material`, `Texture`, `InstancedMesh`, render lists) and async `GLTFLoader` cancellation guards on layer removal.
 
 #### Security
@@ -53,6 +57,7 @@
 | 2026-12-07 | Performance | Code-split MapLibre + Three.js 3D campus layer out of initial `/` bundle | `522 kB` First Load JS (even prior to Three.js) | `253 kB` First Load JS (`150 kB` route) | `npm run build` (`next build` output) |
 | 2026-12-07 | Security | Eliminated Stored SVG XSS vector & broad anonymous checkpoint updates | `image/svg+xml` allowed in `cat-avatars`; full table `UPDATE` for `anon` | Raster-only (`png`/`webp`), column-level `UPDATE` + `SECURITY DEFINER` trigger | Supabase `get_advisors(security)`: 0 DB/RLS lints |
 | 2026-12-08 | Security | Deployed production HTTP security headers + scoped CSP | No custom security headers | CSP + `nosniff` + `DENY` + `strict-origin-when-cross-origin` + HSTS | `vercel curl https://meowiium.vercel.app -- -I` (`200 OK`) |
+| 2026-12-09 | Performance | Removed 3D DEM terrain, idle RAF repaint loop, per-object traffic/walker draw calls (~110), and added DPR cap + quality modes | Unconditional `triggerRepaint()` idle loop + ~110 dynamic prop meshes + unthrottled DPR + AWS DEM tiles | 0 idle repaints in Performance/Balanced; batched water (2) & campus plinths (1); 5 instanced prop draw calls; DPR capped (`1`/`1.5`/`2`) | `npm run build` (`258 kB` First Load JS) & `localhost:3000` check (`0` AWS requests, `0` errors) |
 
 ## 4. Post-Mortem Lessons Learned
 
