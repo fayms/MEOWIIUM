@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-10 00:57`
+- **Last Updated:** `2026-12-11 00:57`
 
 ## 1. Completed Milestones
 
@@ -31,6 +31,7 @@
 | 2026-12-10 | Deployment | Pushed commit `98c82e8` (`P3-T2` unit tests + `P3-T3` Draco `.glb` models + `/prep_release` docs) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_GusDsupX1AETvkGGesGH5SsqgmnK` to `https://meowiium.vercel.app` (`READY`) | `deploy-github-vercel` | GitHub `98c82e8`, `https://meowiium.vercel.app` |
 | 2026-12-10 | Phase 3 (`[APPROVED]`) & Phase 4 CVE Fix | Human Lead explicitly approved Phase 3 (`100%` complete); upgraded `next@16.5.1` & `eslint-config-next@16`, resolving `postcss <=8.5.22` High CVE (`0` production vulnerabilities), passing `20/20` tests, `eslint`, `tsc`, `next build`, and Next 16 browser smoke check | Implementation Agent / Human Lead | `package.json`, `eslint.config.mjs`, `tsconfig.json`, `docs/project-os/PROGRESS_DASHBOARD.md` |
 | 2026-12-10 | Deployment | Pushed commit `14e49cf` (Next.js `16.5.1` + Phase 3 approval) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_Dw2pfnfqke2LDy1jBxRm18SQwu8R` to `https://meowiium.vercel.app` (`READY`) | `deploy-github-vercel` | GitHub `14e49cf`, `https://meowiium.vercel.app` |
+| 2026-12-11 | Phase 3/4 UX & Security Cleanup | Switched Beta Explorer to location-only GPS activation (zero login friction), restricted Auth strictly to Admin (`AdminAuthDialog`), removed `/api/auth/telegram` & Google OAuth UI, redesigned 3D explorer as a clothed cat-eared stickman, moved bottom-left controls to upper-right **Map & 3D** dropdown, fixed desktop click-occlusion (`w-fit pointer-events-none`), and verified in `/browser` | Implementation Agent | `src/lib/user-avatar-3d.ts`, `src/components/map/iium-cat-map.tsx`, `src/components/meow-iium-app.tsx`, `next.config.ts`, `src/lib/__tests__/user-avatar-3d.test.ts` |
 
 ## 2. Semantic Changelog
 

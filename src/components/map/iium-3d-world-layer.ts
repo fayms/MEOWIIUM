@@ -1569,26 +1569,26 @@ export function createIium3DWorldLayer(
     },
 
     render(_gl, options) {
-      if (!renderer || !visible || disposed) return;
+      const explorerActive = Boolean(explorerState?.active && explorerPosTarget);
+      if (!renderer || disposed || (!visible && !explorerActive)) return;
 
       const currentZoom = mapInstance?.getZoom() ?? 16;
       const isUltra = quality === "ultra";
       const isPerformance = quality === "performance";
 
-      // Tiered zoom LOD visibility
+      // Tiered zoom LOD visibility (respecting 3D architecture toggle while keeping live avatar visible)
       const minLandmarkZoom = isUltra ? 14.5 : quality === "balanced" ? 15.5 : 99;
-      const showLandmarks = !isPerformance && currentZoom >= minLandmarkZoom;
+      const showLandmarks = visible && !isPerformance && currentZoom >= minLandmarkZoom;
       landmarksGroup.visible = showLandmarks;
-      treesGroup.visible = !isPerformance && currentZoom >= 14.2;
-      waterGroup.visible = !isPerformance;
-      livingGroup.visible = isUltra && currentZoom >= 14.8;
-      batchedBuildingsGroup.visible = true;
+      treesGroup.visible = visible && !isPerformance && currentZoom >= 14.2;
+      waterGroup.visible = visible && !isPerformance;
+      livingGroup.visible = visible && isUltra && currentZoom >= 14.8;
+      batchedBuildingsGroup.visible = visible;
       if (buildingEdgesMesh) {
-        buildingEdgesMesh.visible = isUltra;
+        buildingEdgesMesh.visible = visible && isUltra;
       }
 
-      const explorerActive = Boolean(explorerState?.active && explorerPosTarget);
-      const needsTick = (isUltra && livingGroup.visible) || explorerActive;
+      const needsTick = (visible && isUltra && livingGroup.visible) || explorerActive;
       let dt = 0.016;
 
       if (needsTick) {
@@ -1601,14 +1601,14 @@ export function createIium3DWorldLayer(
         lastFrameTs = 0;
       }
 
-      if (isUltra && livingGroup.visible) {
+      if (visible && isUltra && livingGroup.visible) {
         elapsed += dt;
         waterUniforms.uTime.value = elapsed;
         treeUniforms.uTime.value = elapsed;
         syncLivingInstances(dt, elapsed);
       }
 
-      // Smooth GPS interpolation & 3D explorer animation
+      // Smooth GPS interpolation & 3D cat-eared stickman animation
       explorerGroup.visible = explorerActive;
       if (explorerActive && explorerPosTarget && explorerRig) {
         explorerElapsed += dt;
@@ -1618,6 +1618,11 @@ export function createIium3DWorldLayer(
           const lerpAlpha = Math.min(1, dt * 6.5);
           explorerPosCurrent.lerp(explorerPosTarget, lerpAlpha);
         }
+
+        const distRemaining = explorerPosCurrent.distanceTo(explorerPosTarget);
+        const reportedSpeed = explorerState?.speed ?? 0;
+        const effectiveSpeed =
+          distRemaining > 0.35 ? Math.max(reportedSpeed, 1.4) : reportedSpeed;
 
         // Shortest-angle heading interpolation
         const angleDiff =
@@ -1632,11 +1637,7 @@ export function createIium3DWorldLayer(
           explorerPosCurrent.z
         );
         explorerRig.group.rotation.y = explorerHeadingCurrent;
-        animateExplorerRig(
-          explorerRig,
-          explorerElapsed,
-          explorerState?.speed ?? 0
-        );
+        animateExplorerRig(explorerRig, explorerElapsed, effectiveSpeed);
         if (radarRing) {
           radarRing.uniforms.uTime.value = explorerElapsed;
         }

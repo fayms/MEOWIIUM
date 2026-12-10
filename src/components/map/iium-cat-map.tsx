@@ -5,6 +5,7 @@ import maplibregl from "maplibre-gl";
 import {
   Building2,
   Check,
+  ChevronDown,
   Compass,
   Gauge,
   Layers,
@@ -510,7 +511,7 @@ export const IiumCatMap = React.memo(function IiumCatMap({
   );
   const [show3DBuildings, setShow3DBuildings] = useState(true);
   const [mapReady, setMapReady] = useState(false);
-  const [mobileControlsOpen, setMobileControlsOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
 
   const mapStyleRef = useRef(mapStyle);
   const atmosphereRef = useRef(atmosphere);
@@ -661,8 +662,19 @@ export const IiumCatMap = React.memo(function IiumCatMap({
     onToggleFollowRef.current = onToggleFollowUser;
   }, [onToggleFollowUser]);
 
-  // Sync live Explorer 3D avatar & 40m radar pulse
+  // Sync live Explorer 3D avatar & 40m radar pulse + relax campus maxBounds while tracking live GPS
   useEffect(() => {
+    const map = mapRef.current;
+    if (map) {
+      map.setMaxBounds(
+        explorerActive
+          ? null
+          : [
+              [101.716, 3.236],
+              [101.754, 3.269],
+            ]
+      );
+    }
     if (!world3DRef.current) return;
     if (!explorerActive || !explorerLocation) {
       world3DRef.current.setExplorerState(null);
@@ -1090,20 +1102,8 @@ export const IiumCatMap = React.memo(function IiumCatMap({
     }
   };
 
-  const handleRecenter = () => {
-    if (explorerActive && explorerLocation) {
-      onToggleFollowUser?.(true);
-      mapRef.current?.flyTo({
-        center: [explorerLocation.lng, explorerLocation.lat],
-        zoom: 18.8,
-        pitch: show3DBuildings ? 60 : 0,
-        padding: { top: 80, bottom: 120, left: 20, right: 20 },
-        duration: 850,
-        essential: true,
-      });
-      return;
-    }
-
+  const handleRecenterIIUM = () => {
+    onToggleFollowUser?.(false);
     mapRef.current?.flyTo({
       center: IIUM_CENTER,
       zoom: 16.3,
@@ -1200,264 +1200,176 @@ export const IiumCatMap = React.memo(function IiumCatMap({
         </div>
       )}
 
-      {/* Mobile Compact Map Controls (Bottom-Left above dock) */}
-      <div className="absolute bottom-[calc(7.1rem+env(safe-area-inset-bottom))] left-3 z-10 flex flex-col items-start gap-2 md:hidden">
-        {mobileControlsOpen && (
-          <div
-            onTouchMove={(e) => e.stopPropagation()}
-            onWheel={(e) => e.stopPropagation()}
-            className="flex w-[calc(100vw-1.5rem)] max-w-[320px] flex-col gap-2 rounded-2xl border border-white/85 bg-white/95 p-2.5 shadow-xl backdrop-blur-md"
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
+      {/* Upper-Right Map & 3D Controls Dropdown (Desktop + Mobile, replaces crowded bottom-left bar) */}
+      {!selectedCheckpointId && (
+        <div
+          onTouchMove={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          className="pointer-events-none absolute right-2.5 top-[calc(max(0.625rem,env(safe-area-inset-top))+8.5rem)] z-20 flex flex-col items-end gap-2 md:right-3.5 md:top-[4.5rem]"
+        >
+          <div className="pointer-events-auto flex items-center gap-1.5">
+            {explorerActive && (
               <Button
                 type="button"
                 size="sm"
-                variant={show3DBuildings ? "default" : "outline"}
-                aria-pressed={show3DBuildings}
-                onClick={handleToggle3DBuildings}
-                className="min-h-11 touch-manipulation rounded-full px-3 text-[11px] font-bold"
+                variant={isFollowingUser ? "default" : "outline"}
+                aria-label={isFollowingUser ? "Following GPS" : "Follow Me"}
+                aria-pressed={isFollowingUser}
+                onClick={() => onToggleFollowUser?.(!isFollowingUser)}
+                className={cn(
+                  "min-h-11 touch-manipulation rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
+                  !isFollowingUser && "border-white/80 bg-white/94 text-[#182320]"
+                )}
               >
-                <Building2 className="size-3.5" />
-                3D
+                <LocateFixed className="size-4" />
+                <span className="hidden sm:inline">
+                  {isFollowingUser ? "Following GPS" : "Follow Me"}
+                </span>
               </Button>
-              <div
-                role="group"
-                aria-label="Graphics quality preset"
-                className="flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 p-0.5"
-              >
-                {QUALITY_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    title={opt.title}
-                    aria-pressed={quality === opt.value}
-                    onClick={() => setQuality(opt.value)}
-                    className={cn(
-                      "min-h-10 touch-manipulation rounded-full px-2.5 py-1 text-[10.5px] font-bold transition cursor-pointer",
-                      quality === opt.value
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {opt.shortLabel}
-                  </button>
-                ))}
+            )}
+
+            <Button
+              type="button"
+              size="sm"
+              variant={controlsOpen ? "default" : "outline"}
+              aria-label="Map layers and 3D controls"
+              aria-expanded={controlsOpen}
+              onClick={() => setControlsOpen((v) => !v)}
+              className={cn(
+                "min-h-11 touch-manipulation rounded-full px-3.5 text-xs font-bold shadow-lg backdrop-blur-md",
+                !controlsOpen && "border-white/80 bg-white/94 text-[#182320] hover:bg-white"
+              )}
+            >
+              <Layers className="size-4" />
+              <span>Map &amp; 3D</span>
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform duration-200",
+                  controlsOpen && "rotate-180"
+                )}
+              />
+            </Button>
+          </div>
+
+          {controlsOpen && (
+            <div className="pointer-events-auto flex w-[272px] max-w-[calc(100vw-1.5rem)] flex-col gap-3 rounded-2xl border border-white/85 bg-white/96 p-3 shadow-2xl backdrop-blur-xl">
+              {/* Quick Camera & 3D Toggles */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRecenterIIUM}
+                  className="min-h-10 flex-1 touch-manipulation rounded-xl text-[11px] font-bold"
+                >
+                  <Compass className="size-3.5 text-primary" />
+                  Recenter IIUM
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={show3DBuildings ? "default" : "outline"}
+                  aria-pressed={show3DBuildings}
+                  onClick={handleToggle3DBuildings}
+                  className="min-h-10 touch-manipulation rounded-xl px-3 text-[11px] font-bold"
+                >
+                  <Building2 className="size-3.5" />
+                  3D
+                </Button>
               </div>
-              {mapStyle === "immersive" && (
-                <div className="flex items-center gap-0.5 rounded-full border border-border bg-secondary/70 p-0.5">
-                  {(
-                    [
-                      ["day", Sun, "Daylight"],
-                      ["golden", Sunset, "Golden Hour"],
-                      ["night", Moon, "Night"],
-                    ] as const
-                  ).map(([mode, Icon, label]) => (
+
+              {/* Graphics Quality */}
+              <div>
+                <p className="mb-1.5 flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  <Gauge className="size-3 text-primary" />
+                  Graphics Quality
+                </p>
+                <div
+                  role="group"
+                  aria-label="Graphics quality preset"
+                  className="grid grid-cols-3 gap-1 rounded-xl bg-secondary/75 p-1"
+                >
+                  {QUALITY_OPTIONS.map((opt) => (
                     <button
-                      key={mode}
+                      key={opt.value}
                       type="button"
-                      title={label}
-                      onClick={() => setAtmosphere(mode)}
+                      title={opt.title}
+                      aria-pressed={quality === opt.value}
+                      onClick={() => setQuality(opt.value)}
                       className={cn(
-                        "flex min-h-10 min-w-10 touch-manipulation items-center justify-center rounded-full transition cursor-pointer",
-                        atmosphere === mode
-                          ? "bg-[#182320] text-[#fef3c7] shadow-xs"
+                        "min-h-9 touch-manipulation rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer",
+                        quality === opt.value
+                          ? "bg-primary text-primary-foreground shadow-xs"
                           : "text-muted-foreground hover:text-foreground"
                       )}
                     >
-                      <Icon className="size-3.5" />
+                      {opt.label}
                     </button>
                   ))}
                 </div>
+              </div>
+
+              {/* Map Style */}
+              <div>
+                <p className="mb-1.5 flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  <Layers className="size-3 text-primary" />
+                  Map Style
+                </p>
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-secondary/75 p-1">
+                  {(Object.keys(MAP_STYLES) as MapStyleKey[]).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => handleChangeStyle(key)}
+                      className={cn(
+                        "min-h-9 touch-manipulation rounded-lg px-2 py-1 text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer",
+                        mapStyle === key
+                          ? "bg-primary text-primary-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {MAP_STYLES[key].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Atmosphere Mode */}
+              {mapStyle === "immersive" && (
+                <div>
+                  <p className="mb-1.5 text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                    Atmosphere
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-secondary/75 p-1">
+                    {(
+                      [
+                        ["day", Sun, "Daylight"],
+                        ["golden", Sunset, "Golden"],
+                        ["night", Moon, "Night"],
+                      ] as const
+                    ).map(([mode, Icon, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setAtmosphere(mode)}
+                        className={cn(
+                          "flex min-h-9 touch-manipulation items-center justify-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition cursor-pointer",
+                          atmosphere === mode
+                            ? "bg-[#182320] text-[#fef3c7] shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        <Icon className="size-3.5" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-secondary/70 p-1">
-              {(Object.keys(MAP_STYLES) as MapStyleKey[]).map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => handleChangeStyle(key)}
-                  className={cn(
-                    "min-h-10 touch-manipulation flex-1 rounded-lg px-2 py-1 text-[10.5px] font-bold whitespace-nowrap transition-all cursor-pointer",
-                    mapStyle === key
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  {MAP_STYLES[key].label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center gap-1.5">
-          {explorerActive && (
-            <Button
-              type="button"
-              size="sm"
-              variant={isFollowingUser ? "default" : "outline"}
-              onClick={() => onToggleFollowUser?.(!isFollowingUser)}
-              aria-label="Toggle GPS follow camera"
-              aria-pressed={isFollowingUser}
-              className={cn(
-                "min-h-11 min-w-11 touch-manipulation rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
-                !isFollowingUser && "border-white/80 bg-white/92"
-              )}
-            >
-              <LocateFixed className="size-4" />
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleRecenter}
-            aria-label="Recenter map to IIUM"
-            className="min-h-11 min-w-11 touch-manipulation rounded-full border-white/80 bg-white/92 px-3 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
-          >
-            <Compass className="size-4 text-primary" />
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={mobileControlsOpen ? "default" : "outline"}
-            aria-label="Map layers and 3D controls"
-            aria-expanded={mobileControlsOpen}
-            onClick={() => setMobileControlsOpen((v) => !v)}
-            className={cn(
-              "min-h-11 min-w-11 touch-manipulation rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
-              !mobileControlsOpen && "border-white/80 bg-white/92"
-            )}
-          >
-            <Layers className="size-4" />
-            <span>3D</span>
-          </Button>
-        </div>
-      </div>
-
-      {/* Floating Map Controls (Bottom-Left Desktop) */}
-      <div className="absolute bottom-5 left-3.5 z-10 hidden flex-col items-start gap-2 md:flex">
-        <div className="flex items-center gap-1.5">
-          {explorerActive && (
-            <Button
-              type="button"
-              size="sm"
-              variant={isFollowingUser ? "default" : "outline"}
-              aria-pressed={isFollowingUser}
-              onClick={() => onToggleFollowUser?.(!isFollowingUser)}
-              className={cn(
-                "min-h-11 touch-manipulation rounded-full px-3.5 text-xs font-bold shadow-lg backdrop-blur-md",
-                !isFollowingUser && "border-white/80 bg-white/90"
-              )}
-            >
-              <LocateFixed className="size-3.5" />
-              {isFollowingUser ? "Following GPS" : "Follow Me"}
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={handleRecenter}
-            className="min-h-11 touch-manipulation rounded-full border-white/80 bg-white/90 px-3.5 text-xs font-bold shadow-lg backdrop-blur-md hover:bg-white"
-          >
-            <Compass className="size-3.5 text-primary" />
-            Recenter
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant={show3DBuildings ? "default" : "outline"}
-            aria-pressed={show3DBuildings}
-            onClick={handleToggle3DBuildings}
-            className={cn(
-              "h-8 rounded-full px-3 text-xs font-bold shadow-lg backdrop-blur-md",
-              !show3DBuildings && "border-white/80 bg-white/90"
-            )}
-          >
-            <Building2 className="size-3.5" />
-            3D
-          </Button>
-
-          {/* 3-Mode Graphics Quality Preset Toggle */}
-          <div
-            role="group"
-            aria-label="Graphics quality preset"
-            className="flex items-center gap-0.5 rounded-full border border-white/80 bg-white/90 p-0.5 shadow-lg backdrop-blur-md"
-          >
-            <span className="flex items-center pl-2 pr-1 text-[10.5px] font-bold text-muted-foreground">
-              <Gauge className="size-3.5 text-primary" />
-            </span>
-            {QUALITY_OPTIONS.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                title={opt.title}
-                aria-pressed={quality === opt.value}
-                onClick={() => setQuality(opt.value)}
-                className={cn(
-                  "h-7 rounded-full px-2.5 text-[11px] font-bold transition cursor-pointer",
-                  quality === opt.value
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Day / Golden Hour / Night Atmosphere Toggle */}
-          {mapStyle === "immersive" && (
-            <div className="flex items-center gap-0.5 rounded-full border border-white/80 bg-white/90 p-0.5 shadow-lg backdrop-blur-md">
-              {(
-                [
-                  ["day", Sun, "Daylight"],
-                  ["golden", Sunset, "Golden Hour"],
-                  ["night", Moon, "Night"],
-                ] as const
-              ).map(([mode, Icon, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  title={label}
-                  onClick={() => setAtmosphere(mode)}
-                  className={cn(
-                    "flex size-7 items-center justify-center rounded-full transition cursor-pointer",
-                    atmosphere === mode
-                      ? "bg-[#182320] text-[#fef3c7] shadow-xs"
-                      : "text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <Icon className="size-3.5" />
-                </button>
-              ))}
             </div>
           )}
         </div>
-
-        <div className="flex items-center gap-1 rounded-full border border-white/80 bg-white/90 p-1 shadow-lg backdrop-blur-md">
-          <span className="flex items-center gap-1 px-1.5 text-[11px] font-bold text-muted-foreground">
-            <Layers className="size-3.5 text-primary" />
-          </span>
-          {(Object.keys(MAP_STYLES) as MapStyleKey[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => handleChangeStyle(key)}
-              className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-bold transition-all cursor-pointer",
-                mapStyle === key
-                  ? "bg-primary text-primary-foreground shadow-xs"
-                  : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-              )}
-            >
-              {MAP_STYLES[key].label}
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
       {/* Visible, Non-Obscured OpenStreetMap ODbL & Tile Attribution Badge */}
       <div

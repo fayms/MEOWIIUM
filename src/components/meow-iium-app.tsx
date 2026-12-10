@@ -45,7 +45,7 @@ import {
 import { AnnouncementsPanel } from "@/components/announcements/announcements-panel";
 import { NewAnnouncementDialog } from "@/components/announcements/new-announcement-dialog";
 import { SupabaseStatusDialog } from "@/components/setup/supabase-status-dialog";
-import { UserAuthDialog } from "@/components/auth/user-auth-dialog";
+import { AdminAuthDialog } from "@/components/auth/admin-auth-dialog";
 import { NearbyCatsRadar } from "@/components/radar/nearby-cats-radar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,14 +64,12 @@ import {
   deleteCatRecord,
   deleteCheckpointRecord,
   fetchAllData,
-  fetchOrCreateUserProfile,
   logCheckpointFeeding,
   resetLocalDemoData,
   toggleAnnouncementStatus,
   updateCatRecord,
   updateCatSightingOrStatus,
   updateCheckpointCoordinates,
-  updateUserAvatarGender,
 } from "@/lib/repository";
 import type {
   Announcement,
@@ -85,7 +83,6 @@ import type {
   NewCatInput,
   NewCheckpointInput,
   UpdateCatInput,
-  UserProfile,
 } from "@/types/database";
 import { cn } from "@/lib/utils";
 
@@ -112,6 +109,7 @@ const IiumCatMap = dynamic(
 
 const BRAND_SPRITE = DEFAULT_CAT_SPRITE_URL;
 const MEOWDEX_STORAGE_KEY = "meow_iium_discovered_cats_v1";
+const EXPLORER_GENDER_KEY = "meow_iium_explorer_gender_v1";
 const ZONE_SORT_ORDER = ["Central Campus", "Kulliyyah Zone", "Mahallah Zone"];
 
 function getAreaMeta(zone: string) {
@@ -207,16 +205,13 @@ export function MeowIiumApp() {
   const [isSavingMove, setIsSavingMove] = useState(false);
 
   const [supabaseDialogOpen, setSupabaseDialogOpen] = useState(false);
-  const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [authDialogTab, setAuthDialogTab] = useState<"explorer" | "admin">(
-    "explorer"
-  );
+  const [adminDialogOpen, setAdminDialogOpen] = useState(false);
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [demoAdmin, setDemoAdmin] = useState(false);
-  const [demoExplorer, setDemoExplorer] = useState(false);
-  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
 
-  // Beta Explorer Live Geolocation & Radar state
+  // Beta Explorer Live Geolocation & Radar state (location-only, no login required)
+  const [avatarGender, setAvatarGender] = useState<AvatarGender>("male");
+  const [explorerControlsOpen, setExplorerControlsOpen] = useState(false);
   const [locationStatus, setLocationStatus] = useState<
     "idle" | "requesting" | "granted" | "denied" | "unavailable"
   >("idle");
@@ -230,17 +225,8 @@ export function MeowIiumApp() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const isAdmin = dataMode === "supabase" ? isAdminUser(authUser) : demoAdmin;
-  const isExplorerAuthenticated =
-    Boolean(authUser) || (dataMode === "demo" && demoExplorer);
   const explorerActive =
-    isExplorerAuthenticated &&
-    locationStatus === "granted" &&
-    liveLocation !== null;
-
-  const openAuthDialog = useCallback((tab: "explorer" | "admin") => {
-    setAuthDialogTab(tab);
-    setAuthDialogOpen(true);
-  }, []);
+    locationStatus === "granted" && liveLocation !== null;
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -326,38 +312,17 @@ export function MeowIiumApp() {
     };
   }, []);
 
-  // Sync Explorer UserProfile (Male/Female 3D avatar preference)
+  // Load saved Stickman Avatar Gender preference (no sign-in required)
   useEffect(() => {
-    if (!isExplorerAuthenticated) {
-      setUserProfile(null);
-      return;
+    try {
+      const savedGender = window.localStorage.getItem(EXPLORER_GENDER_KEY);
+      if (savedGender === "female" || savedGender === "male") {
+        setAvatarGender(savedGender);
+      }
+    } catch {
+      // ignore storage read errors
     }
-
-    let cancelled = false;
-    const provider =
-      authUser?.app_metadata?.provider === "telegram"
-        ? "telegram"
-        : authUser
-          ? "google"
-          : "demo";
-    const displayName =
-      (authUser?.user_metadata?.full_name as string | undefined) ??
-      (authUser?.user_metadata?.name as string | undefined) ??
-      authUser?.email ??
-      "IIUM Beta Explorer";
-
-    fetchOrCreateUserProfile({
-      id: authUser?.id ?? "demo-explorer",
-      displayName,
-      authProvider: provider,
-    }).then((profile) => {
-      if (!cancelled) setUserProfile(profile);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isExplorerAuthenticated, authUser]);
+  }, []);
 
   const stopLiveLocationWatch = useCallback(() => {
     if (
@@ -371,11 +336,16 @@ export function MeowIiumApp() {
     prevCoordsRef.current = null;
   }, []);
 
+  const handleStopLiveLocation = useCallback(() => {
+    stopLiveLocationWatch();
+    setLiveLocation(null);
+    setLocationStatus("idle");
+    setExplorerControlsOpen(false);
+    setIsFollowingUser(false);
+    showToast("Live GPS Explorer paused.");
+  }, [showToast, stopLiveLocationWatch]);
+
   const requestLiveLocation = useCallback(() => {
-    if (!isExplorerAuthenticated) {
-      openAuthDialog("explorer");
-      return;
-    }
     if (
       typeof navigator === "undefined" ||
       !("geolocation" in navigator)
@@ -389,6 +359,7 @@ export function MeowIiumApp() {
     stopLiveLocationWatch();
     setLocationBannerDismissed(false);
     setLocationStatus("requesting");
+    setIsFollowingUser(true);
 
     const watchId = navigator.geolocation.watchPosition(
       (position) => {
@@ -405,7 +376,7 @@ export function MeowIiumApp() {
             nextLat,
             nextLng
           );
-          if (movedMeters >= 1.2) {
+          if (movedMeters >= 0.8) {
             heading = computeBearingDegrees(
               prevCoordsRef.current.lat,
               prevCoordsRef.current.lng,
@@ -437,42 +408,34 @@ export function MeowIiumApp() {
       },
       {
         enableHighAccuracy: true,
-        maximumAge: 2000,
+        maximumAge: 1000,
         timeout: 10000,
       }
     );
 
     watchIdRef.current = watchId;
-  }, [
-    isExplorerAuthenticated,
-    openAuthDialog,
-    showToast,
-    stopLiveLocationWatch,
-  ]);
+  }, [showToast, stopLiveLocationWatch]);
 
-  // Stop watching location cleanly on logout or unmount
+  // Clean up geolocation watch on unmount
   useEffect(() => {
-    if (!isExplorerAuthenticated) {
-      stopLiveLocationWatch();
-      setLiveLocation(null);
-      setLocationStatus("idle");
-      setLocationBannerDismissed(false);
-    }
     return () => {
       stopLiveLocationWatch();
     };
-  }, [isExplorerAuthenticated, stopLiveLocationWatch]);
+  }, [stopLiveLocationWatch]);
 
   const handleChangeAvatarGender = useCallback(
-    async (gender: AvatarGender) => {
-      const targetId = authUser?.id ?? "demo-explorer";
-      const updated = await updateUserAvatarGender(targetId, gender);
-      setUserProfile(updated);
+    (gender: AvatarGender) => {
+      setAvatarGender(gender);
+      try {
+        window.localStorage.setItem(EXPLORER_GENDER_KEY, gender);
+      } catch {
+        // ignore storage write errors
+      }
       showToast(
-        `3D Avatar set to ${gender === "female" ? "Female" : "Male"} Explorer.`
+        `3D Stickman Avatar set to ${gender === "female" ? "Female" : "Male"} outfit + cat ears.`
       );
     },
-    [authUser, showToast]
+    [showToast]
   );
 
   // Cancel checkpoint placement or relocation if admin privileges are revoked
@@ -977,7 +940,7 @@ export function MeowIiumApp() {
           discoveredCatIds={discoveredCatIds}
           explorerActive={explorerActive}
           explorerLocation={liveLocation}
-          explorerGender={userProfile?.avatar_gender ?? "male"}
+          explorerGender={avatarGender}
           isFollowingUser={isFollowingUser}
           onToggleFollowUser={setIsFollowingUser}
         />
@@ -1077,41 +1040,41 @@ export function MeowIiumApp() {
 
               <button
                 type="button"
-                onClick={() => openAuthDialog("explorer")}
-                aria-label="Explorer profile and 3D avatar"
+                onClick={() => setAdminDialogOpen(true)}
+                aria-label={isAdmin ? "Admin mode active" : "Admin sign in"}
                 className={cn(
                   "flex min-h-11 min-w-11 touch-manipulation items-center justify-center rounded-full transition cursor-pointer",
-                  isExplorerAuthenticated
-                    ? "bg-[#e6f5f2] text-[#0f766e]"
+                  isAdmin
+                    ? "bg-[#0f766e] text-white"
                     : "text-[#182320] hover:bg-secondary"
                 )}
               >
-                <Compass className="size-4" />
+                {isAdmin ? (
+                  <ShieldCheck className="size-4" />
+                ) : (
+                  <Shield className="size-4" />
+                )}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
-                  if (!isExplorerAuthenticated) {
-                    openAuthDialog("explorer");
-                  } else if (locationStatus !== "granted") {
+                  if (!explorerActive) {
                     requestLiveLocation();
                   } else {
-                    openAuthDialog("explorer");
+                    setExplorerControlsOpen((v) => !v);
                   }
                 }}
                 aria-label={
                   explorerActive
-                    ? "Beta Explorer live status"
-                    : isExplorerAuthenticated
-                      ? "Enable live GPS location"
-                      : "Sign in to Beta Explorer"
+                    ? "Beta Explorer live status and avatar outfit"
+                    : "Enable live location for Beta Explorer"
                 }
                 className={cn(
                   "inline-flex min-h-11 touch-manipulation items-center gap-1 rounded-full px-3 text-[11px] font-extrabold transition cursor-pointer",
                   explorerActive
                     ? "bg-[#0f766e] text-white"
-                    : isExplorerAuthenticated
+                    : locationStatus === "requesting"
                       ? "bg-[#fef3c7] text-[#92400e]"
                       : "bg-[#182320] text-white"
                 )}
@@ -1121,17 +1084,17 @@ export function MeowIiumApp() {
                     "size-2 rounded-full",
                     explorerActive
                       ? "bg-emerald-300 animate-pulse"
-                      : isExplorerAuthenticated
-                        ? "bg-amber-500"
+                      : locationStatus === "requesting"
+                        ? "bg-amber-500 animate-ping"
                         : "bg-teal-400"
                   )}
                 />
                 <span>
                   {explorerActive
                     ? "Live"
-                    : isExplorerAuthenticated
-                      ? "GPS"
-                      : "Sign In"}
+                    : locationStatus === "requesting"
+                      ? "GPS..."
+                      : "GPS"}
                 </span>
               </button>
             </div>
@@ -1156,15 +1119,21 @@ export function MeowIiumApp() {
                 </Button>
               )}
 
-              {/* Beta Explorer Pill (Signed Out -> Google/Telegram Login; Signed In -> Profile/Gender/GPS) */}
+              {/* Beta Explorer Pill (Location-Only — no sign-in required) */}
               <button
                 type="button"
-                onClick={() => openAuthDialog("explorer")}
+                onClick={() => {
+                  if (!explorerActive) {
+                    requestLiveLocation();
+                  } else {
+                    setExplorerControlsOpen((v) => !v);
+                  }
+                }}
                 className={cn(
                   "inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-full border px-3 text-xs font-extrabold shadow-lg backdrop-blur-md transition cursor-pointer",
                   explorerActive
                     ? "border-[#10b981] bg-[#0f766e] text-white"
-                    : isExplorerAuthenticated
+                    : locationStatus === "requesting"
                       ? "border-[#fcd34d] bg-[#fffbeb]/95 text-[#92400e]"
                       : "border-white/80 bg-white/92 text-[#182320] hover:bg-white"
                 )}
@@ -1172,16 +1141,16 @@ export function MeowIiumApp() {
                 <Compass className="size-3.5" />
                 <span>
                   {explorerActive
-                    ? `Beta Explorer · ${userProfile?.avatar_gender === "female" ? "Female" : "Male"}`
-                    : isExplorerAuthenticated
-                      ? "Beta Explorer · Enable GPS"
-                      : "Beta Explorer"}
+                    ? `Beta Explorer · ${avatarGender === "female" ? "Female" : "Male"}`
+                    : locationStatus === "requesting"
+                      ? "Beta Explorer · Locating..."
+                      : "Beta Explorer · Enable GPS"}
                 </span>
               </button>
 
               <button
                 type="button"
-                onClick={() => openAuthDialog("admin")}
+                onClick={() => setAdminDialogOpen(true)}
                 title={isAdmin ? "Admin mode active" : "Admin sign in"}
                 aria-label={isAdmin ? "Admin mode active" : "Admin sign in"}
                 className={cn(
@@ -1244,8 +1213,8 @@ export function MeowIiumApp() {
             </div>
           )}
 
-          {/* Second Row: Single-line swipeable Zone Filter Pills (Hungry filter removed) */}
-          <div className="pointer-events-auto flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 md:flex-wrap">
+          {/* Second Row: Single-line swipeable Zone Filter Pills (non-blocking wrapper so upper-right map dropdown stays clickable) */}
+          <div className="pointer-events-none flex w-fit max-w-full self-start items-center gap-1 overflow-x-auto no-scrollbar pb-0.5 md:flex-wrap">
             {[
               ["all", "All"],
               ["Central Campus", "Central"],
@@ -1257,7 +1226,7 @@ export function MeowIiumApp() {
                 type="button"
                 onClick={() => setZoneFilter(val)}
                 className={cn(
-                  "min-h-9 shrink-0 whitespace-nowrap touch-manipulation rounded-full border px-3 py-1 text-[11px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
+                  "pointer-events-auto min-h-9 shrink-0 whitespace-nowrap touch-manipulation rounded-full border px-3 py-1 text-[11px] font-extrabold shadow-sm backdrop-blur-md transition cursor-pointer",
                   zoneFilter === val
                     ? "border-[#0f766e] bg-[#0f766e] text-white"
                     : "border-white/80 bg-white/88 text-[#182320] hover:bg-white"
@@ -1268,12 +1237,86 @@ export function MeowIiumApp() {
             ))}
           </div>
 
-          {/* Logged-in Live GPS Location Gate Banner */}
-          {isExplorerAuthenticated &&
-            locationStatus !== "granted" &&
+          {/* Active Beta Explorer Controls Popover (Outfit Switch + Real-Time GPS Status) */}
+          {explorerActive && explorerControlsOpen && !selectedCheckpoint && (
+            <div className="pointer-events-auto flex w-full max-w-md self-start flex-col gap-2.5 rounded-2xl border border-[#99f6e4] bg-white/96 p-3 shadow-xl backdrop-blur-xl">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="flex size-8 items-center justify-center rounded-xl bg-[#e6f5f2] text-[#0f766e]">
+                    <UserIcon className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-xs font-extrabold text-foreground">
+                      3D Cat-Eared Stickman Avatar
+                    </p>
+                    <p className="text-[10.5px] font-semibold text-muted-foreground">
+                      Real-time GPS synced ·{" "}
+                      {liveLocation
+                        ? `${liveLocation.lat.toFixed(5)}, ${liveLocation.lng.toFixed(5)}`
+                        : "Active"}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setExplorerControlsOpen(false)}
+                  aria-label="Close explorer controls"
+                  className="flex min-h-10 min-w-10 touch-manipulation items-center justify-center rounded-full text-muted-foreground hover:bg-secondary cursor-pointer"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={avatarGender === "male" ? "default" : "outline"}
+                  onClick={() => handleChangeAvatarGender("male")}
+                  className="min-h-10 touch-manipulation rounded-xl text-xs font-bold"
+                >
+                  Male Jacket + Ears
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={avatarGender === "female" ? "default" : "outline"}
+                  onClick={() => handleChangeAvatarGender("female")}
+                  className="min-h-10 touch-manipulation rounded-xl text-xs font-bold"
+                >
+                  Female Hijab + Ears
+                </Button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={isFollowingUser ? "default" : "outline"}
+                  onClick={() => setIsFollowingUser((v) => !v)}
+                  className="min-h-10 flex-1 touch-manipulation rounded-xl text-xs font-bold"
+                >
+                  <LocateFixed className="size-3.5" />
+                  {isFollowingUser ? "Following Real-Time" : "Recenter on Me"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleStopLiveLocation}
+                  className="min-h-10 touch-manipulation rounded-xl px-3 text-xs font-bold text-destructive hover:bg-destructive/10"
+                >
+                  Stop GPS
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Location Permission / Retry Banner (when user denied or GPS unavailable) */}
+          {(locationStatus === "denied" || locationStatus === "unavailable") &&
             !locationBannerDismissed &&
             !selectedCheckpoint && (
-              <div className="pointer-events-auto flex flex-col gap-2 rounded-2xl border border-[#99f6e4] bg-white/95 p-3 shadow-xl backdrop-blur-xl sm:max-w-lg">
+              <div className="pointer-events-auto flex w-full max-w-lg self-start flex-col gap-2 rounded-2xl border border-[#99f6e4] bg-white/95 p-3 shadow-xl backdrop-blur-xl">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-start gap-2.5">
                     <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#e6f5f2] text-[#0f766e]">
@@ -1286,9 +1329,7 @@ export function MeowIiumApp() {
                       <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
                         {locationStatus === "denied"
                           ? "Location permission was denied. Enable browser location permissions for this site in your address bar/settings, then tap Retry."
-                          : locationStatus === "unavailable"
-                            ? "GPS signal is currently unavailable. Check device location services and try again."
-                            : "Grant precise browser GPS access to spawn your 3D avatar, 40m campus radar ring, and real-time Nearby Cats radar."}
+                          : "GPS signal is currently unavailable. Check device location services and try again."}
                       </p>
                     </div>
                   </div>
@@ -1306,26 +1347,10 @@ export function MeowIiumApp() {
                     type="button"
                     size="sm"
                     onClick={requestLiveLocation}
-                    disabled={locationStatus === "requesting"}
                     className="min-h-11 touch-manipulation rounded-full px-4 text-xs font-bold"
                   >
                     <LocateFixed className="size-3.5" />
-                    {locationStatus === "requesting"
-                      ? "Waiting for GPS..."
-                      : locationStatus === "denied" ||
-                          locationStatus === "unavailable"
-                        ? "Retry Live Location"
-                        : "Enable Live Location"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => openAuthDialog("explorer")}
-                    className="min-h-11 touch-manipulation rounded-full px-3 text-xs font-bold"
-                  >
-                    <UserIcon className="size-3.5" />
-                    3D Avatar ({userProfile?.avatar_gender === "female" ? "Female" : "Male"})
+                    Retry Live Location
                   </Button>
                 </div>
               </div>
@@ -1347,7 +1372,7 @@ export function MeowIiumApp() {
                   setActiveTab("notices");
                   setExplorerOpen(true);
                 }}
-                className="pointer-events-auto flex w-full items-center gap-2 rounded-full border border-red-300 bg-gradient-to-r from-[#dc2626] to-[#ea580c] py-1 pl-1.5 pr-3 text-left text-white shadow-lg transition active:scale-[0.99] cursor-pointer lg:hidden"
+                className="pointer-events-auto flex w-full items-center gap-2 rounded-full border border-red-300 bg-gradient-to-r from-[#dc2626] to-[#ea580c] py-1 pl-1.5 pr-3 text-left text-white shadow-lg transition active:scale-[0.99] cursor-pointer md:hidden"
               >
                 {activeMissingAnnouncements[0].pixel_avatar_url && (
                   <img
@@ -1827,24 +1852,13 @@ export function MeowIiumApp() {
         onSubmitCheckpoint={handleSubmitNewCheckpoint}
       />
 
-      <UserAuthDialog
-        open={authDialogOpen}
-        onOpenChange={setAuthDialogOpen}
-        initialTab={authDialogTab}
+      <AdminAuthDialog
+        open={adminDialogOpen}
+        onOpenChange={setAdminDialogOpen}
         mode={dataMode}
         user={authUser}
-        demoExplorer={demoExplorer}
-        userProfile={userProfile}
         isAdmin={isAdmin}
-        onToggleDemoExplorer={(next) => {
-          setDemoExplorer(next);
-          if (!next) {
-            setDemoAdmin(false);
-          }
-        }}
         onToggleDemoAdmin={setDemoAdmin}
-        onChangeAvatarGender={handleChangeAvatarGender}
-        onRequestLocation={requestLiveLocation}
         onAuthFeedback={showToast}
       />
 

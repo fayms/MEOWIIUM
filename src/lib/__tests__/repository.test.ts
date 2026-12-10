@@ -14,13 +14,11 @@ import {
   deleteCheckpointRecord,
   fetchAllData,
   fetchCatPhotos,
-  fetchOrCreateUserProfile,
   logCheckpointFeeding,
   resetLocalDemoData,
   toggleAnnouncementStatus,
   updateCatRecord,
   updateCheckpointCoordinates,
-  updateUserAvatarGender,
   uploadCatPhotoRecord,
 } from "@/lib/repository";
 import { SEED_CATS, SEED_CHECKPOINTS } from "@/lib/seed-data";
@@ -180,24 +178,5 @@ describe("repository local demo fallback", () => {
     const afterDelete = await fetchAllData();
     expect(afterDelete.cats.some((c) => c.id === createdCat.id)).toBe(false);
     expect(afterDelete.announcements.find((a) => a.id === ann.id)?.cat_id).toBeNull();
-  });
-
-  it("persists explorer profile & 3D avatar gender locally", async () => {
-    const profile = await fetchOrCreateUserProfile({
-      id: "demo-explorer",
-      displayName: "Zainab Explorer",
-      authProvider: "demo",
-    });
-    expect(profile.avatar_gender).toBe("male");
-
-    const updated = await updateUserAvatarGender("demo-explorer", "female");
-    expect(updated.avatar_gender).toBe("female");
-
-    const reloaded = await fetchOrCreateUserProfile({
-      id: "demo-explorer",
-      displayName: "Zainab Explorer",
-      authProvider: "demo",
-    });
-    expect(reloaded.avatar_gender).toBe("female");
   });
 });

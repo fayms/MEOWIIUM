@@ -8,7 +8,6 @@ import {
 import { dataUrlToBlob, generateId } from "@/lib/utils";
 import type {
   Announcement,
-  AvatarGender,
   Cat,
   CatPhoto,
   CatStatus,
@@ -19,11 +18,9 @@ import type {
   NewCatPhotoInput,
   NewCheckpointInput,
   UpdateCatInput,
-  UserProfile,
 } from "@/types/database";
 
 const STORAGE_KEY = "iium_cat_map_store_v1";
-const EXPLORER_PROFILE_KEY = "meow_iium_explorer_profile_v1";
 
 interface LocalStoreState {
   checkpoints: Checkpoint[];
@@ -877,157 +874,4 @@ export async function toggleAnnouncementStatus(
 export function resetLocalDemoData(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(STORAGE_KEY);
-}
-
-function loadLocalExplorerProfile(
-  id: string,
-  displayName: string,
-  authProvider: string
-): UserProfile {
-  const fallback: UserProfile = {
-    id,
-    display_name: displayName || "IIUM Explorer",
-    auth_provider: authProvider || "demo",
-    avatar_gender: "male",
-    is_beta_tester: true,
-    updated_at: new Date().toISOString(),
-  };
-  if (typeof window === "undefined") return fallback;
-  try {
-    const raw = window.localStorage.getItem(EXPLORER_PROFILE_KEY);
-    if (!raw) {
-      window.localStorage.setItem(EXPLORER_PROFILE_KEY, JSON.stringify(fallback));
-      return fallback;
-    }
-    const parsed = JSON.parse(raw) as Partial<UserProfile>;
-    return {
-      ...fallback,
-      ...parsed,
-      id,
-      display_name: displayName || parsed.display_name || "IIUM Explorer",
-      auth_provider: authProvider || parsed.auth_provider || "demo",
-      avatar_gender:
-        parsed.avatar_gender === "female" ? "female" : "male",
-    };
-  } catch {
-    return fallback;
-  }
-}
-
-function saveLocalExplorerProfile(profile: UserProfile): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(EXPLORER_PROFILE_KEY, JSON.stringify(profile));
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export async function fetchOrCreateUserProfile(params: {
-  id: string;
-  displayName: string;
-  authProvider: string;
-}): Promise<UserProfile> {
-  const local = loadLocalExplorerProfile(
-    params.id,
-    params.displayName,
-    params.authProvider
-  );
-  const supabase = getSupabaseClient();
-  if (!supabase || !isSupabaseConfigured() || params.id === "demo-explorer") {
-    saveLocalExplorerProfile(local);
-    return local;
-  }
-
-  try {
-    const { data: existing, error: selectErr } = await supabase
-      .from("user_profiles")
-      .select("*")
-      .eq("id", params.id)
-      .maybeSingle();
-
-    if (!selectErr && existing) {
-      const profile = existing as UserProfile;
-      saveLocalExplorerProfile(profile);
-      return profile;
-    }
-
-    const { data: inserted, error: insertErr } = await supabase
-      .from("user_profiles")
-      .upsert(
-        {
-          id: params.id,
-          display_name: params.displayName || "IIUM Explorer",
-          auth_provider: params.authProvider || "google",
-          avatar_gender: local.avatar_gender,
-          is_beta_tester: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" }
-      )
-      .select()
-      .single();
-
-    if (!insertErr && inserted) {
-      const profile = inserted as UserProfile;
-      saveLocalExplorerProfile(profile);
-      return profile;
-    }
-  } catch {
-    // Fallback to local profile if user_profiles table has not been migrated yet
-  }
-
-  saveLocalExplorerProfile(local);
-  return local;
-}
-
-export async function updateUserAvatarGender(
-  userId: string,
-  avatarGender: AvatarGender
-): Promise<UserProfile> {
-  const nowIso = new Date().toISOString();
-  const existingLocal = loadLocalExplorerProfile(
-    userId,
-    "IIUM Explorer",
-    userId === "demo-explorer" ? "demo" : "google"
-  );
-  const updatedLocal: UserProfile = {
-    ...existingLocal,
-    avatar_gender: avatarGender,
-    updated_at: nowIso,
-  };
-  saveLocalExplorerProfile(updatedLocal);
-
-  const supabase = getSupabaseClient();
-  if (!supabase || !isSupabaseConfigured() || userId === "demo-explorer") {
-    return updatedLocal;
-  }
-
-  try {
-    const { data, error } = await supabase
-      .from("user_profiles")
-      .upsert(
-        {
-          id: userId,
-          display_name: existingLocal.display_name,
-          auth_provider: existingLocal.auth_provider,
-          avatar_gender: avatarGender,
-          is_beta_tester: true,
-          updated_at: nowIso,
-        },
-        { onConflict: "id" }
-      )
-      .select()
-      .single();
-
-    if (!error && data) {
-      const profile = data as UserProfile;
-      saveLocalExplorerProfile(profile);
-      return profile;
-    }
-  } catch {
-    // Keep local preference if Supabase table is unavailable
-  }
-
-  return updatedLocal;
 }

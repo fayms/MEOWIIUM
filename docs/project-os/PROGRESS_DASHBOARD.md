@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-10 00:57`
+- **Last Updated:** `2026-12-11 00:57`
 
 ---
 
@@ -12,13 +12,12 @@
 ### Current Focus
 - **Active Phase:** Phase 4 & Phase 5 Readiness (`P4-T3` Auth Password Protection & `P5-T2` Human Lead UAT Sign-off)
 - **Active Owner / Skill:** Human Lead + `policy-governance` / `uat-coordinator`
-- **Latest Live Production:** Commit `14e49cf` (`Next.js 16.5.1`, `0` CVEs) deployed `READY` on Vercel (`dpl_Dw2pfnfqke2LDy1jBxRm18SQwu8R`, `https://meowiium.vercel.app`, `HTTP 200 OK`); Phase 3 explicitly `[APPROVED]` by Human Lead (`2026-12-10`).
-- **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), complete Google OAuth + Telegram BotFather `/setdomain` + Vercel env vars, and sign off `P5-T2` in `docs/project-os/UAT_PLAN.md`.
+- **Latest Live Production:** Deploying location-only Beta Explorer (no login required), Admin-only sign-in (dead OAuth/Telegram UI & `/api/auth/telegram` removed), 3D cat-eared stickman avatar with real-time GPS sync, upper-right **Map & 3D** dropdown, and desktop click-occlusion fix (`19/19` unit tests, Next.js `16.5.1`, `0` CVEs).
+- **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), disable Vercel Deployment Protection (`P6-T1`), and record `P5-T2` UAT `GO` in `docs/project-os/UAT_PLAN.md`.
 
 ### Active Blockers
-- **`P4-T3` Supabase Auth Settings:** `postcss <=8.5.22` CVE is now resolved via Next.js `16.5.1` (`0 vulnerabilities`); only **Supabase Auth Leaked Password Protection** remains pending in the Supabase Dashboard.
-- **External OAuth/Bot Secrets:** Google OAuth Client ID/Secret + redirect URLs in Supabase Dashboard (`sxiyqurwaxliusegwkqm`), Telegram `@BotFather` `/setdomain`, and `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`, `TELEGRAM_BOT_TOKEN`, `SUPABASE_SERVICE_ROLE_KEY` in Vercel project settings.
-- **`P5-T2` Stakeholder UAT Sign-off:** Held per Human Lead decision until `P4-T3` and OAuth/Telegram env vars are live on `https://meowiium.vercel.app`.
+- **`P4-T3` Supabase Auth Settings:** Only **Supabase Auth Leaked Password Protection** remains pending in the Supabase Dashboard (`postcss` CVE & OAuth provider errors eliminated).
+- **`P5-T2` Stakeholder UAT Sign-off:** Held per Human Lead decision until `P4-T3` Auth setting is enabled and verified on `https://meowiium.vercel.app`.
 - **`P6-T1` Public Student Access:** Disable Vercel Deployment Protection (`ssoProtection`) in Vercel Project Settings for public `meowiium.vercel.app` access and connect GitHub auto-deploy.
 
 ---
