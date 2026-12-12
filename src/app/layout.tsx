@@ -5,13 +5,30 @@ export const metadata: Metadata = {
   title: "MeowIIUM — Interactive IIUM Campus Cat Map",
   description:
     "Explore IIUM Gombak cat feeding checkpoints, generate pixel-art cat avatars, log campus cat profiles, and post missing or adoption announcements.",
+  icons: {
+    icon: "/icons/icon-192.png",
+    shortcut: "/icons/icon-192.png",
+    apple: [
+      {
+        url: "/icons/apple-touch-icon.png",
+        sizes: "180x180",
+        type: "image/png",
+      },
+    ],
+  },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "MEOWIIUM",
+  },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0f766e",
+  themeColor: "#0F766E",
 };
 
 export default function RootLayout({

@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import type {
   Announcement,
   AnnouncementType,
@@ -76,9 +75,9 @@ export function AnnouncementsPanel({
   }, [announcements, filterType, showResolved]);
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* Filter Bar */}
-      <div className="space-y-2.5 border-b border-border px-3.5 py-3">
+      <div className="shrink-0 space-y-2.5 border-b border-border px-3.5 py-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Megaphone className="size-4 text-[#c86d44]" />
@@ -135,8 +134,12 @@ export function AnnouncementsPanel({
       </div>
 
       {/* Feed */}
-      <ScrollArea className="flex-1">
-        <div className="space-y-2.5 p-3.5">
+      <div
+        data-testid="announcements-scroll-body"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
+        <div className="space-y-2.5 p-3.5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           {filtered.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center">
               <p className="text-sm font-bold text-foreground">
@@ -275,7 +278,7 @@ export function AnnouncementsPanel({
             })
           )}
         </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }

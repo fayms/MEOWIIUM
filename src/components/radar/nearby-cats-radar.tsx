@@ -121,16 +121,17 @@ export function NearbyCatsRadar({
       {/* Expandable Proximity Radar Sheet / Card */}
       {expanded && (
         <aside
+          onTouchStart={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
           onWheel={(e) => e.stopPropagation()}
-          className="fixed inset-x-0 bottom-0 z-30 flex max-h-[72dvh] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-white/97 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-xl md:absolute md:inset-x-auto md:bottom-20 md:right-3.5 md:max-h-[420px] md:w-[345px] md:rounded-2xl md:border-b md:pb-0"
+          className="fixed inset-x-0 bottom-0 z-30 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-white/97 shadow-2xl backdrop-blur-xl md:absolute md:inset-x-auto md:bottom-20 md:right-3.5 md:max-h-[420px] md:w-[345px] md:rounded-2xl md:border-b"
         >
           {/* Mobile Drag Handle */}
-          <div className="flex justify-center pt-2 pb-1 md:hidden">
+          <div className="flex shrink-0 justify-center pt-2 pb-1 md:hidden">
             <span className="h-1 w-10 rounded-full bg-border" />
           </div>
 
-          <div className="flex items-center justify-between border-b border-border/70 px-3.5 py-2.5">
+          <div className="flex shrink-0 items-center justify-between border-b border-border/70 px-3.5 py-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#e6f5f2] text-[#0f766e]">
                 <Radio className="size-4" />
@@ -155,7 +156,11 @@ export function NearbyCatsRadar({
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto overscroll-contain touch-pan-y p-3 space-y-2">
+          <div
+            data-testid="radar-scroll-body"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-2 md:pb-3"
+            style={{ WebkitOverflowScrolling: "touch" }}
+          >
             {detectedCats.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-border bg-[#faf7f2] p-5 text-center">
                 <Navigation className="mx-auto mb-1.5 size-5 text-primary" />

@@ -22,7 +22,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import {
   formatDistanceMeters,
@@ -129,17 +128,18 @@ export function CheckpointDrawer({
 
   return (
     <aside
+      onTouchStart={(e) => e.stopPropagation()}
       onTouchMove={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className="fixed inset-x-0 bottom-0 top-auto z-30 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-background/97 pb-[env(safe-area-inset-bottom)] shadow-2xl backdrop-blur-md md:absolute md:inset-x-auto md:right-3 md:top-3 md:bottom-3 md:max-h-none md:w-[390px] md:rounded-2xl md:border-b md:pb-0"
+      className="fixed inset-x-0 bottom-0 top-auto z-30 flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-border bg-background/97 shadow-2xl backdrop-blur-md md:absolute md:inset-x-auto md:right-3 md:top-3 md:bottom-3 md:max-h-none md:w-[390px] md:rounded-2xl md:border-b"
     >
       {/* Mobile Bottom-Sheet Grab Handle */}
-      <div className="flex justify-center bg-card pt-2 pb-0.5 md:hidden">
+      <div className="flex shrink-0 justify-center bg-card pt-2 pb-0.5 md:hidden">
         <span className="h-1 w-10 rounded-full bg-border" />
       </div>
 
       {/* Header */}
-      <div className="relative border-b border-border bg-card p-3.5 sm:p-4">
+      <div className="relative shrink-0 border-b border-border bg-card p-3.5 sm:p-4">
         <button
           type="button"
           onClick={onClose}
@@ -186,8 +186,12 @@ export function CheckpointDrawer({
       </div>
 
       {/* Scrollable Body */}
-      <ScrollArea className="flex-1 touch-pan-y overscroll-contain">
-        <div className="space-y-4 p-4">
+      <div
+        data-testid="checkpoint-scroll-body"
+        className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
+        style={{ WebkitOverflowScrolling: "touch" }}
+      >
+        <div className="space-y-4 p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           {/* 40m Live Explorer Proximity Banner */}
           {explorerActive && distanceMeters !== null && (
             <div
@@ -437,11 +441,11 @@ export function CheckpointDrawer({
             )}
           </div>
         </div>
-      </ScrollArea>
+      </div>
 
       {/* Footer Quick Actions */}
-      <Separator />
-      <div className="space-y-2 bg-card p-3">
+      <Separator className="shrink-0" />
+      <div className="shrink-0 space-y-2 bg-card p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3">
         <div className="flex items-center gap-2">
           <Button
             type="button"

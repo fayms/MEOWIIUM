@@ -49,7 +49,6 @@ import { AdminAuthDialog } from "@/components/auth/admin-auth-dialog";
 import { NearbyCatsRadar } from "@/components/radar/nearby-cats-radar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DEFAULT_CAT_SPRITE_URL } from "@/lib/cat-sprites";
 import {
@@ -1395,16 +1394,17 @@ export function MeowIiumApp() {
         {/* FLOATING GLASS EXPLORER / MEOWDEX SHEET (Left on desktop, thumb-zone bottom sheet on < 768px) */}
         {explorerOpen && (
           <aside
+            onTouchStart={(e) => e.stopPropagation()}
             onTouchMove={(e) => e.stopPropagation()}
             onWheel={(e) => e.stopPropagation()}
-            className="fixed inset-x-0 bottom-0 top-auto z-30 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-white/85 bg-white/97 pb-[env(safe-area-inset-bottom)] shadow-[0_20px_50px_rgba(15,23,42,0.24)] backdrop-blur-xl md:absolute md:inset-x-auto md:bottom-24 md:left-3.5 md:top-28 md:max-h-none md:w-[365px] md:rounded-3xl md:border-b md:pb-0"
+            className="fixed inset-x-0 bottom-0 top-auto z-30 flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-b-0 border-white/85 bg-white/97 shadow-[0_20px_50px_rgba(15,23,42,0.24)] backdrop-blur-xl md:absolute md:inset-x-auto md:bottom-24 md:left-3.5 md:top-28 md:max-h-none md:w-[365px] md:rounded-3xl md:border-b"
           >
             {/* Mobile Drag Handle */}
-            <div className="flex justify-center pt-2 pb-0.5 md:hidden">
+            <div className="flex shrink-0 justify-center pt-2 pb-0.5 md:hidden">
               <span className="h-1 w-10 rounded-full bg-border" />
             </div>
 
-            <div className="flex items-center gap-2 border-b border-border/70 p-3">
+            <div className="flex shrink-0 items-center gap-2 border-b border-border/70 p-3">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -1431,7 +1431,7 @@ export function MeowIiumApp() {
               }
               className="flex min-h-0 flex-1 flex-col"
             >
-              <div className="border-b border-border/70 px-3 py-2">
+              <div className="shrink-0 border-b border-border/70 px-3 py-2">
                 <TabsList className="grid w-full grid-cols-3 rounded-full">
                   <TabsTrigger
                     value="cats"
@@ -1464,7 +1464,7 @@ export function MeowIiumApp() {
                 value="cats"
                 className="mt-0 flex min-h-0 flex-1 flex-col"
               >
-                <div className="border-b border-border/70 px-3 py-2.5">
+                <div className="shrink-0 border-b border-border/70 px-3 py-2.5">
                   <div className="flex items-center justify-between text-[11px] font-extrabold text-[#182320]">
                     <span className="flex items-center gap-1 text-primary">
                       <Sparkles className="size-3.5" />
@@ -1510,8 +1510,12 @@ export function MeowIiumApp() {
                   </div>
                 </div>
 
-                <ScrollArea className="flex-1 touch-pan-y overscroll-contain">
-                  <div className="space-y-3 p-3">
+                <div
+                  data-testid="meowdex-scroll-body"
+                  className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
+                  style={{ WebkitOverflowScrolling: "touch" }}
+                >
+                  <div className="space-y-3 p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
                     {catsGroupedByZone.length === 0 ? (
                       <p className="py-8 text-center text-xs text-muted-foreground">
                         No cats match your search or status filter.
@@ -1599,7 +1603,7 @@ export function MeowIiumApp() {
                       })
                     )}
                   </div>
-                </ScrollArea>
+                </div>
               </TabsContent>
 
               {/* TAB 2: CHECKPOINTS */}
@@ -1607,8 +1611,12 @@ export function MeowIiumApp() {
                 value="spots"
                 className="mt-0 flex min-h-0 flex-1 flex-col"
               >
-                <ScrollArea className="flex-1 touch-pan-y overscroll-contain">
-                  <div className="space-y-2 p-3">
+                <div
+                  data-testid="spots-scroll-body"
+                  className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y"
+                  style={{ WebkitOverflowScrolling: "touch" }}
+                >
+                  <div className="space-y-2 p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
                     {isLoading ? (
                       <p className="py-8 text-center text-xs text-muted-foreground">
                         Loading IIUM checkpoints...
@@ -1629,7 +1637,7 @@ export function MeowIiumApp() {
                       ))
                     )}
                   </div>
-                </ScrollArea>
+                </div>
               </TabsContent>
 
               {/* TAB 3: RADAR & NOTICES */}
