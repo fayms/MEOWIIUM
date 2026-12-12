@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-12 11:30`
+- **Last Updated:** `2026-12-12 11:51`
 
 ## 1. Completed Milestones
 
@@ -33,6 +33,7 @@
 | 2026-12-10 | Deployment | Pushed commit `14e49cf` (Next.js `16.5.1` + Phase 3 approval) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production `dpl_Dw2pfnfqke2LDy1jBxRm18SQwu8R` to `https://meowiium.vercel.app` (`READY`) | `deploy-github-vercel` | GitHub `14e49cf`, `https://meowiium.vercel.app` |
 | 2026-12-11 | Phase 3/4 UX & Security Cleanup | Switched Beta Explorer to location-only GPS activation (zero login friction), restricted Auth strictly to Admin (`AdminAuthDialog`), removed `/api/auth/telegram` & Google OAuth UI, redesigned 3D explorer as a clothed cat-eared stickman, moved bottom-left controls to upper-right **Map & 3D** dropdown, fixed desktop click-occlusion (`w-fit pointer-events-none`), and verified in `/browser` | Implementation Agent | `src/lib/user-avatar-3d.ts`, `src/components/map/iium-cat-map.tsx`, `src/components/meow-iium-app.tsx`, `next.config.ts`, `src/lib/__tests__/user-avatar-3d.test.ts` |
 | 2026-12-12 | Phase 3/5 Mobile UX & PWA Icons | Fixed mobile bottom-sheet scrolling across checkpoint drawer, Meowdex, Spots, Notices, Radar, and Dialogs (native `flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y` + `onTouchStart` propagation guard); generated crisp opaque `#0F766E` Oyen homescreen icons (`192×192`, `512×512`, `180×180` Apple touch icon, SVG) and wired `src/app/manifest.ts` + `src/app/layout.tsx`; verified at `390×844` in `/browser` | Implementation Agent | `src/components/checkpoints/checkpoint-drawer.tsx`, `src/components/meow-iium-app.tsx`, `src/components/announcements/announcements-panel.tsx`, `public/icons/`, `src/app/manifest.ts`, `src/app/layout.tsx` |
+| 2026-12-12 | Deployment | Pushed commit `e8f048f` (`mobile scrolling + Oyen homescreen icons`) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` on `/`, `/manifest.webmanifest`, `/icons/icon-192.png`, `/icons/apple-touch-icon.png`) | `deploy-github-vercel` | GitHub `e8f048f`, `https://meowiium.vercel.app` |
 
 ## 2. Semantic Changelog
 

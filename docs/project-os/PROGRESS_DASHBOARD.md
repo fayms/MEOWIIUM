@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-12 11:30`
+- **Last Updated:** `2026-12-12 11:51`
 
 ---
 
@@ -12,7 +12,7 @@
 ### Current Focus
 - **Active Phase:** Phase 4 & Phase 5 Readiness (`P4-T3` Auth Password Protection & `P5-T2` Human Lead UAT Sign-off)
 - **Active Owner / Skill:** Human Lead + `policy-governance` / `uat-coordinator`
-- **Latest Live Production:** Updated mobile bottom-sheet scrolling (replaced Radix `ScrollArea` inside mobile sheets with native `min-h-0 overflow-y-auto touch-pan-y` containers and `onTouchStart` propagation guards), generated crisp Oyen homescreen PWA icons (`public/icons/`), and wired `/manifest.webmanifest` + iOS `apple-touch-icon` metadata (`19/19` unit tests, ESLint/TypeScript/Build clean, verified in `/browser` at `390×844`).
+- **Latest Live Production:** Vercel deployment `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` (`READY`, `https://meowiium.vercel.app`, `sin1` edge) serving commit `e8f048f`: mobile bottom-sheet scrolling fixes, crisp Oyen homescreen PWA icons (`public/icons/`), `/manifest.webmanifest`, and iOS `apple-touch-icon` metadata (`19/19` unit tests, ESLint/TypeScript/Build clean; Vercel Deployment Protection `vercel_authentication` still enabled per `P6-T1`).
 - **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), disable Vercel Deployment Protection (`P6-T1`), and record `P5-T2` UAT `GO` in `docs/project-os/UAT_PLAN.md`.
 
 ### Active Blockers
