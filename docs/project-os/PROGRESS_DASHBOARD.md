@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-14 22:56`
+- **Last Updated:** `2026-12-14 23:40`
 
 ---
 
@@ -12,7 +12,7 @@
 ### Current Focus
 - **Active Phase:** Phase 4 & Phase 5 Readiness (`P4-T3` Auth Password Protection & `P5-T2` Human Lead UAT Sign-off)
 - **Active Owner / Skill:** Human Lead + `policy-governance` / `uat-coordinator`
-- **Latest Live Production:** Vercel deployment `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` (`READY`, `https://meowiium.vercel.app`) on commit `e8f048f`; latest hardening commit (`next.config.ts` `'wasm-unsafe-eval'` CSP + `Permissions-Policy` + immutable `/models`/`/sprites` cache, `supabase/security-hardening-v2.sql`, `src/lib/sanitize-image.ts` EXIF stripping, `webglcontextlost`/`restored` recovery, `22/22` tests, `0` prod CVEs, verified at `1280×800` & `390×844`) pushed to GitHub `main` — execute `supabase/security-hardening-v2.sql` in Supabase SQL Editor and redeploy to Vercel.
+- **Latest Live Production:** Vercel deployment `dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6` (`READY`, `https://meowiium.vercel.app`, `sin1` edge) serving commit `dd8bcd9`: tightened `'wasm-unsafe-eval'` CSP + `Permissions-Policy` + scoped CORS on `/` + `immutable` `/models/` & `/sprites/` cache, `src/lib/sanitize-image.ts` EXIF stripping, `webglcontextlost`/`restored` recovery (`22/22` tests, `0` prod CVEs); run `supabase/security-hardening-v2.sql` in live Supabase SQL Editor.
 - **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), disable Vercel Deployment Protection (`P6-T1`), and record `P5-T2` UAT `GO` in `docs/project-os/UAT_PLAN.md`.
 
 ### Active Blockers

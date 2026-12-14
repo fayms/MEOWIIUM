@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-14 22:56`
+- **Last Updated:** `2026-12-14 23:40`
 
 ## 1. Completed Milestones
 
@@ -35,6 +35,7 @@
 | 2026-12-12 | Phase 3/5 Mobile UX & PWA Icons | Fixed mobile bottom-sheet scrolling across checkpoint drawer, Meowdex, Spots, Notices, Radar, and Dialogs (native `flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y` + `onTouchStart` propagation guard); generated crisp opaque `#0F766E` Oyen homescreen icons (`192×192`, `512×512`, `180×180` Apple touch icon, SVG) and wired `src/app/manifest.ts` + `src/app/layout.tsx`; verified at `390×844` in `/browser` | Implementation Agent | `src/components/checkpoints/checkpoint-drawer.tsx`, `src/components/meow-iium-app.tsx`, `src/components/announcements/announcements-panel.tsx`, `public/icons/`, `src/app/manifest.ts`, `src/app/layout.tsx` |
 | 2026-12-12 | Deployment | Pushed commit `e8f048f` (`mobile scrolling + Oyen homescreen icons`) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` on `/`, `/manifest.webmanifest`, `/icons/icon-192.png`, `/icons/apple-touch-icon.png`) | `deploy-github-vercel` | GitHub `e8f048f`, `https://meowiium.vercel.app` |
 | 2026-12-14 | Phase 4 (Pre-Launch Security & Runtime Hardening) | Removed `'unsafe-eval'` (`'wasm-unsafe-eval'` for Draco), added `Permissions-Policy`, scoped CORS on `/`, added immutable caching for `/models/` & `/sprites/`, disabled browser source maps, authored `supabase/security-hardening-v2.sql` (Admin-only announcement `UPDATE`/`DELETE`, column-locked checkpoints, 1.5 MB `cat-photos` cap, zero SVG MIME), replaced `image-utils.ts` with `sanitize-image.ts` (offscreen `<canvas>` EXIF stripping + announcement privacy hint), added checkpoint cascade storage cleanup + WebGL `webglcontextlost`/`webglcontextrestored` recovery (`22/22` unit tests, `0` prod CVEs, verified at `1280×800` & `390×844`) | `policy-governance` / Implementation Agent | `next.config.ts`, `supabase/security-hardening-v2.sql`, `supabase/schema.sql`, `src/lib/sanitize-image.ts`, `src/lib/repository.ts`, `src/components/map/iium-cat-map.tsx`, `src/components/map/iium-3d-world-layer.ts` |
+| 2026-12-14 | Deployment | Pushed commit `dd8bcd9` (Pre-Launch Security, Privacy, Storage & Runtime Hardening) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` with `Permissions-Policy`, `'wasm-unsafe-eval'` CSP, scoped CORS on `/`, and `immutable` `/models/` & `/sprites/` headers) | `deploy-github-vercel` | GitHub `dd8bcd9`, `https://meowiium.vercel.app` |
 
 ## 2. Semantic Changelog
 
