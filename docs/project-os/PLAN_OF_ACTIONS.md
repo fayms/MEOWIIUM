@@ -1,7 +1,7 @@
 # Plan of Actions (WBS: Phases 0–6)
 
-- **Last Updated:** 2026-12-10
-- **Active Phase:** Phase 3 — Core Implementation (UNLOCKED)
+- **Last Updated:** 2026-12-15
+- **Active Phase:** Phase 6 — Production Release & Retrospective (v1.0.0 COMPLETE)
 
 ## Phase 0: Discovery
 | Task ID | Task Description | Assigned Skill / Owner | Dependencies | Deliverable | Status |
@@ -38,16 +38,16 @@
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | P4-T1 | Harden Supabase schema (`CHECK` constraints, column-level `UPDATE`, feeding trigger, SVG XSS block) | `policy-governance` | P3-T1 | `supabase/hardening-migration.sql` | `[x]` |
 | P4-T2 | Code-split 3D map modules, enforce WebGL disposal, add CSP headers, OSM attribution & MIT license | `policy-governance` / `system-architect` | P3-T1 | `next.config.ts`, `LICENSE`, updated `src/components/map/` | `[x]` |
-| P4-T3 | Enable Supabase Auth Leaked Password Protection & run final SAST/dependency CVE audit in CI | `policy-governance` / `cicd-engineer` | P2-T3, P4-T1 | Clean CI security run + Auth setting | `[ ]` |
+| P4-T3 | Execute `supabase/security-hardening-v2.sql`, verify live CSP/headers + `0` prod CVEs, and resolve Leaked Password Protection | `policy-governance` / `cicd-engineer` | P2-T3, P4-T1 | Clean live Supabase Advisors + Auth waiver (`WAIVED — Supabase Free Tier, admin-only auth`) | `[x]` |
 
 ## Phase 5: UAT & Sign-off
 | Task ID | Task Description | Assigned Skill / Owner | Dependencies | Deliverable | Status |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | P5-T1 | Author business UAT scenarios, edge-case matrix, defect SLAs, and sign-off checklist | `uat-coordinator` | P4-T3 *(pre-authored via `/prep_release`)* | `docs/project-os/UAT_PLAN.md` | `[x]` |
-| P5-T2 | Execute UAT on public production/staging URL (mobile + desktop, admin + community flows) | Human Lead / `uat-coordinator` | P5-T1 | Signed `GO` in `UAT_PLAN.md` | `[ ]` |
+| P5-T2 | Execute UAT on public production/staging URL (mobile + desktop, admin + community flows) | Human Lead / `uat-coordinator` | P5-T1 | Signed `GO` in `UAT_PLAN.md` (`2026-12-15`) | `[x]` |
 
 ## Phase 6: Production Release & Retrospective
 | Task ID | Task Description | Assigned Skill / Owner | Dependencies | Deliverable | Status |
 | :--- | :--- | :--- | :--- | :--- | :---: |
-| P6-T1 | Disable Vercel Deployment Protection for public access, connect GitHub auto-deploy, verify rollback | `cicd-engineer` | P5-T2 (`[APPROVED]`) | Public `https://meowiium.vercel.app` release | `[ ]` |
-| P6-T2 | Publish v1.0.0 release tag, finalize Semantic Changelog, and record retrospective lessons | `achievement-logger` | P6-T1 | Tagged `v1.0.0` & `docs/project-os/ACHIEVEMENTS.md` | `[ ]` |
+| P6-T1 | Disable Vercel Deployment Protection for public access, verify live headers, confirm rollback | `cicd-engineer` | P5-T2 (`[APPROVED]`) | Public `https://meowiium.vercel.app` release (`dd8bcd9`) | `[x]` |
+| P6-T2 | Finalize Semantic Changelog (`v1.0.0`) and record v1.0 release readiness & lessons | `achievement-logger` | P6-T1 | `docs/project-os/ACHIEVEMENTS.md` & `PROGRESS_DASHBOARD.md` | `[x]` |

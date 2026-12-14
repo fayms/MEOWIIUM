@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-14 23:40`
+- **Last Updated:** `2026-12-15 00:38`
 
 ## 1. Completed Milestones
 
@@ -36,10 +36,11 @@
 | 2026-12-12 | Deployment | Pushed commit `e8f048f` (`mobile scrolling + Oyen homescreen icons`) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` on `/`, `/manifest.webmanifest`, `/icons/icon-192.png`, `/icons/apple-touch-icon.png`) | `deploy-github-vercel` | GitHub `e8f048f`, `https://meowiium.vercel.app` |
 | 2026-12-14 | Phase 4 (Pre-Launch Security & Runtime Hardening) | Removed `'unsafe-eval'` (`'wasm-unsafe-eval'` for Draco), added `Permissions-Policy`, scoped CORS on `/`, added immutable caching for `/models/` & `/sprites/`, disabled browser source maps, authored `supabase/security-hardening-v2.sql` (Admin-only announcement `UPDATE`/`DELETE`, column-locked checkpoints, 1.5 MB `cat-photos` cap, zero SVG MIME), replaced `image-utils.ts` with `sanitize-image.ts` (offscreen `<canvas>` EXIF stripping + announcement privacy hint), added checkpoint cascade storage cleanup + WebGL `webglcontextlost`/`webglcontextrestored` recovery (`22/22` unit tests, `0` prod CVEs, verified at `1280×800` & `390×844`) | `policy-governance` / Implementation Agent | `next.config.ts`, `supabase/security-hardening-v2.sql`, `supabase/schema.sql`, `src/lib/sanitize-image.ts`, `src/lib/repository.ts`, `src/components/map/iium-cat-map.tsx`, `src/components/map/iium-3d-world-layer.ts` |
 | 2026-12-14 | Deployment | Pushed commit `dd8bcd9` (Pre-Launch Security, Privacy, Storage & Runtime Hardening) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` with `Permissions-Policy`, `'wasm-unsafe-eval'` CSP, scoped CORS on `/`, and `immutable` `/models/` & `/sprites/` headers) | `deploy-github-vercel` | GitHub `dd8bcd9`, `https://meowiium.vercel.app` |
+| 2026-12-15 | Phases 4, 5 & v1.0.0 Release (`[APPROVED]`) | Human Lead executed `supabase/security-hardening-v2.sql` on live Supabase (Advisors clean), recorded `P4-T3` waiver (`WAIVED — Supabase Free Tier, admin-only auth`), confirmed public Vercel production (`dd8bcd9` on `https://meowiium.vercel.app/`, Deployment Protection disabled `P6-T1`), verified live headers (`Permissions-Policy`, `'wasm-unsafe-eval'`, scoped CORS, `immutable` cache on `.glb` models), and signed off `P5-T2` mobile/desktop UAT (`GO`) | Human Lead / `uat-coordinator` / `achievement-logger` | `docs/project-os/UAT_PLAN.md`, `docs/project-os/PROGRESS_DASHBOARD.md`, `https://meowiium.vercel.app/` |
 
 ## 2. Semantic Changelog
 
-### [Unreleased]
+### [1.0.0] — 2026-12-15
 #### Added
 - Global orchestration governance rule (`.agents/rules/master-orchestration.md`) enforcing Phase-Gate Locks, State Sync, and Role Handoffs.
 - Eight modular Project-OS skills under `.agents/skills/`: `masterplan-architect`, `system-architect`, `policy-governance`, `collaboration-manager`, `cicd-engineer`, `uat-coordinator`, `timeline-tracker`, and `achievement-logger`.
@@ -79,6 +80,7 @@
 | 2026-12-09 | Performance | Removed 3D DEM terrain, idle RAF repaint loop, per-object traffic/walker draw calls (~110), and added DPR cap + quality modes | Unconditional `triggerRepaint()` idle loop + ~110 dynamic prop meshes + unthrottled DPR + AWS DEM tiles | 0 idle repaints in Performance/Balanced; batched water (2) & campus plinths (1); 5 instanced prop draw calls; DPR capped (`1`/`1.5`/`2`) | `npm run build` (`258 kB` First Load JS) & `localhost:3000` check (`0` AWS requests, `0` errors) |
 | 2026-12-10 | Performance | Draco mesh compression + dedup/prune/weld across all 19 `.glb` campus landmarks (`npm run optimize:models`) | `1,456,928` bytes (`1,422.8 KB`; `shas-mosque.glb` `481.8 KB`) | `124,032` bytes (`121.1 KB`, `-91.5%`; `shas-mosque.glb` `19.5 KB`, `-96.0%`) | `npm run optimize:models` + live browser `/draco/` decode test (`0` console/WebGL errors, `200 OK`) |
 | 2026-12-10 | Security | Upgraded `next` & `eslint-config-next` to `16.5.1` (`P4-T3` CVE remediation) | `postcss <=8.5.22` (`1` high, `1` moderate under `next@15.5.29`) | `0` vulnerabilities (`found 0 vulnerabilities`) | `npm audit --omit=dev --audit-level=high` (`0`), `npm test` (`20/20`), `next build` (`0`) |
+| 2026-12-15 | Security & Release | Executed `supabase/security-hardening-v2.sql`, verified hardened prod headers & disabled Deployment Protection (`P6-T1`) | `'unsafe-eval'` CSP, `*` HTML CORS, `5 MB` upload cap, open announcement updates, SSO gate | `'wasm-unsafe-eval'` CSP, `Permissions-Policy`, scoped CORS, EXIF-stripped `<= 1.5 MB` uploads, Admin-locked announcements, clean Supabase Advisors, public `https://meowiium.vercel.app/` live | Live Supabase Advisors + Vercel prod header check (`dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6`) + `P5-T2` UAT `GO` |
 
 ## 4. Post-Mortem Lessons Learned
 

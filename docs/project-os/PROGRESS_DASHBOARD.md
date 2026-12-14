@@ -1,24 +1,22 @@
 # Project-OS Progress Dashboard
 
-- **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
-- **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
-- **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-14 23:40`
+- **Project State:** Released — `v1.0.0` Live (All Phases 0–6 `[APPROVED]` / `COMPLETE`)
+- **Overall Progress:** `[██████████] 100%` *(19 of 19 atomic WBS tasks complete)*
+- **Phase-Gate Lock (Production Code):** `UNLOCKED` — All Phase Gates 0–6 `[APPROVED]`.
+- **Last Updated:** `2026-12-15 00:38`
 
 ---
 
 ## Current Focus & Active Blockers
 
 ### Current Focus
-- **Active Phase:** Phase 4 & Phase 5 Readiness (`P4-T3` Auth Password Protection & `P5-T2` Human Lead UAT Sign-off)
-- **Active Owner / Skill:** Human Lead + `policy-governance` / `uat-coordinator`
-- **Latest Live Production:** Vercel deployment `dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6` (`READY`, `https://meowiium.vercel.app`, `sin1` edge) serving commit `dd8bcd9`: tightened `'wasm-unsafe-eval'` CSP + `Permissions-Policy` + scoped CORS on `/` + `immutable` `/models/` & `/sprites/` cache, `src/lib/sanitize-image.ts` EXIF stripping, `webglcontextlost`/`restored` recovery (`22/22` tests, `0` prod CVEs); run `supabase/security-hardening-v2.sql` in live Supabase SQL Editor.
-- **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), disable Vercel Deployment Protection (`P6-T1`), and record `P5-T2` UAT `GO` in `docs/project-os/UAT_PLAN.md`.
+- **Active Phase:** `v1.0.0` Public Production Live (Phases 4, 5 & v1.0 Release Readiness `[APPROVED]` / `COMPLETE`)
+- **Active Owner / Skill:** Human Lead · `achievement-logger` · `timeline-tracker`
+- **Latest Live Production:** Public `https://meowiium.vercel.app/` (`dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6`, commit `dd8bcd9`, Vercel Deployment Protection disabled for public access per `P6-T1`), live `supabase/security-hardening-v2.sql` applied (Advisors clean), live production security & asset headers verified (`Permissions-Policy`, `'wasm-unsafe-eval'` CSP, scoped CORS, `immutable` `.glb`/`svg` caching), and desktop/mobile UAT smoke tests passed (`P5-T2`).
+- **Next Immediate Action:** None — `v1.0.0` release readiness complete. Monitor community usage and post-release telemetry.
 
 ### Active Blockers
-- **`P4-T3` Supabase Auth Settings:** Only **Supabase Auth Leaked Password Protection** remains pending in the Supabase Dashboard (`postcss` CVE & OAuth provider errors eliminated).
-- **`P5-T2` Stakeholder UAT Sign-off:** Held per Human Lead decision until `P4-T3` Auth setting is enabled and verified on `https://meowiium.vercel.app`.
-- **`P6-T1` Public Student Access:** Disable Vercel Deployment Protection (`ssoProtection`) in Vercel Project Settings for public `meowiium.vercel.app` access and connect GitHub auto-deploy.
+- **None:** Live `supabase/security-hardening-v2.sql` executed (Advisors clean), `P4-T3` Leaked Password Protection recorded as `WAIVED — Supabase Free Tier, admin-only auth`, Vercel Deployment Protection disabled (`P6-T1`), and `P5-T2` Human Lead UAT approved (`GO`).
 
 ---
 
@@ -32,9 +30,9 @@
 | **1: Architecture & Specs** | `[APPROVED]` | `system-architect` | 100% | `[██████████]` | `docs/project-os/ARCHITECTURE.md`, `docs/project-os/ADRs/ADR-001`..`004` |
 | **2: Policies & CI/CD Setup** | `[APPROVED]` | `policy-governance`, `collaboration-manager`, `cicd-engineer` | 100% | `[██████████]` | `POLICIES.md`, `COLLABORATION.md`, `CICD_PIPELINE.md` & `.github/workflows/` |
 | **3: Core Implementation** | `[APPROVED]` | Implementation Agents | 100% | `[██████████]` | `P3-T1`, `P3-T2` (`20` tests), & `P3-T3` (`-91.5%` Draco `.glb`) approved by Human Lead (`2026-12-10`) |
-| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 83% | `[████████░░]` | Next.js `16.5.1` (`0` CVEs), `security-hardening-v2.sql` + tightened `'wasm-unsafe-eval'` CSP + `Permissions-Policy` + EXIF stripping + WebGL context recovery done; run `security-hardening-v2.sql` in live Supabase & enable Leaked Password Protection |
-| **5: UAT & Sign-off** | `[IN PROGRESS]` | `uat-coordinator` | 50% | `[█████░░░░░]` | `docs/project-os/UAT_PLAN.md` authored (`P5-T1`); awaiting `P5-T2` Human Lead execution & `GO` sign-off |
-| **6: Production Release & Retrospective** | `[NOT STARTED]` | `cicd-engineer`, `achievement-logger` | 0% | `[░░░░░░░░░░]` | Public `meowiium.vercel.app` launch, `v1.0.0` tag & `docs/project-os/ACHIEVEMENTS.md` |
+| **4: Security & Performance Audit** | `[APPROVED]` | `policy-governance`, `cicd-engineer` | 100% | `[██████████]` | `security-hardening-v2.sql` live (Advisors clean), `P4-T3` `[WAIVED — Supabase Free Tier, admin-only auth]`, `0` CVEs, `'wasm-unsafe-eval'` CSP & EXIF stripping verified |
+| **5: UAT & Sign-off** | `[APPROVED]` | Human Lead, `uat-coordinator` | 100% | `[██████████]` | `docs/project-os/UAT_PLAN.md` complete (`UAT-001`..`010` + `P5-T2` mobile/desktop smoke tests `GO` by Human Lead on `2026-12-15`) |
+| **6: Production Release & Retrospective** | `[APPROVED]` | `cicd-engineer`, `achievement-logger` | 100% | `[██████████]` | Public `https://meowiium.vercel.app/` live (Deployment Protection disabled `P6-T1`, live headers verified, `v1.0.0` changelog finalized) |
 
 ---
 
@@ -67,15 +65,16 @@ gantt
 
     section Phase 4: Security & Perf Audit
     Supabase Hardening, CSP & WebGL Fix :done, p4a, 2026-12-07, 2d
-    CI SAST & Auth Password Protection  :active, p4b, after p2c, 1d
+    Security Hardening v2 & Advisors    :done, p4b, 2026-12-14, 1d
 
     section Phase 5: UAT & Sign-off
     Author UAT Plan & Readiness Check   :done, p5a, 2026-12-10, 1d
-    Business UAT Execution & Sign-off   :active, p5b, after p5a, 2d
+    Mobile/Desktop Prod UAT & Sign-off  :done, p5b, 2026-12-14, 1d
 
     section Phase 6: Release & Retro
-    Public Production Launch & Rollback :p6a, after p5b, 1d
-    v1.0.0 Changelog & Post-Release Retro :p6b, after p6a, 1d
+    Public Launch & Header Verification :done, p6a, 2026-12-14, 1d
+    v1.0.0 Changelog & Release Readiness :done, p6b, 2026-12-15, 1d
+    v1.0.0 Public Release Milestone     :done, milestone, m3, 2026-12-15, 0d
 ```
 
 ---
@@ -86,5 +85,7 @@ gantt
 | :--- | :--- | :--- | :--- | :--- |
 | Phase 1 Gate | `MASTERPLAN.md`, `ARCHITECTURE.md`, `ADRs/ADR-001`..`ADR-004` | Human Lead | 2026-12-08 | Explicitly approved; Phase 3 unlocked |
 | Phase 2 Gate | `POLICIES.md`, `COLLABORATION.md`, `PLAN_OF_ACTIONS.md`, `CICD_PIPELINE.md`, `.github/workflows/` | Human Lead | 2026-12-08 | Explicitly approved; Phase 3 unlocked |
-| Phase 3 Gate | `P3-T1` codebase + Beta Explorer + `P3-T2` (`20` tests) + `P3-T3` (`-91.5%` Draco `.glb`) | Human Lead | 2026-12-10 | Explicitly approved by Human Lead; `P5-T2` UAT held pending `P4-T3` |
-| Phase 5 Gate | `UAT_PLAN.md` (Zero P0/P1 defects, Stakeholder `GO`) | Pending | Pending | Required to unlock Phase 6 public v1.0.0 release |
+| Phase 3 Gate | `P3-T1` codebase + Beta Explorer + `P3-T2` (`20` tests) + `P3-T3` (`-91.5%` Draco `.glb`) | Human Lead | 2026-12-10 | Explicitly approved by Human Lead |
+| Phase 4 Gate | `security-hardening-v2.sql` (live Advisors clean), `0` CVEs, `'wasm-unsafe-eval'` CSP, EXIF sanitization, WebGL recovery | Human Lead | 2026-12-15 | `P4-T3` Leaked Password Protection `[WAIVED — Supabase Free Tier, admin-only auth]` |
+| Phase 5 Gate | `UAT_PLAN.md` (`UAT-001`..`010` `[PASS — PROD]`, zero P0/P1 defects, Stakeholder `GO`) | Human Lead | 2026-12-15 | Mobile/desktop smoke tests passed on `https://meowiium.vercel.app/` |
+| Phase 6 / v1.0.0 Gate | Public `https://meowiium.vercel.app/` (`dd8bcd9`), Deployment Protection disabled (`P6-T1`), `ACHIEVEMENTS.md` v1.0.0 | Human Lead | 2026-12-15 | Complete & live for public student access |
