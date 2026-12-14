@@ -511,6 +511,7 @@ export const IiumCatMap = React.memo(function IiumCatMap({
   );
   const [show3DBuildings, setShow3DBuildings] = useState(true);
   const [mapReady, setMapReady] = useState(false);
+  const [webglRecovering, setWebglRecovering] = useState(false);
   const [controlsOpen, setControlsOpen] = useState(false);
 
   const mapStyleRef = useRef(mapStyle);
@@ -824,6 +825,41 @@ export const IiumCatMap = React.memo(function IiumCatMap({
       onToggleFollowRef.current?.(false);
     };
 
+    const canvas = map.getCanvas();
+    const handleWebGLContextLost = (evt: Event) => {
+      evt.preventDefault();
+      if (unmountedRef.current) return;
+      world3DRef.current?.handleContextLost();
+      setWebglRecovering(true);
+    };
+
+    const handleWebGLContextRestored = () => {
+      if (unmountedRef.current) return;
+      try {
+        if (map.getLayer("iium-3d-living-world")) {
+          map.removeLayer("iium-3d-living-world");
+        }
+      } catch {
+        // Ignore if layer was already torn down
+      }
+      world3DRef.current = null;
+      if (map.isStyleLoaded()) {
+        applyImmersiveStyle(
+          map,
+          mapStyleRef.current === "immersive",
+          atmosphereRef.current,
+          show3DBuildingsRef.current,
+          qualityRef.current
+        );
+      }
+      void attach3DWorld(map);
+      map.triggerRepaint();
+      setWebglRecovering(false);
+    };
+
+    canvas.addEventListener("webglcontextlost", handleWebGLContextLost);
+    canvas.addEventListener("webglcontextrestored", handleWebGLContextRestored);
+
     map.on("load", handleLoad);
     map.on("style.load", handleStyleLoad);
     map.on("click", handleClick);
@@ -834,6 +870,8 @@ export const IiumCatMap = React.memo(function IiumCatMap({
     return () => {
       unmountedRef.current = true;
       attachEpochRef.current += 1;
+      canvas.removeEventListener("webglcontextlost", handleWebGLContextLost);
+      canvas.removeEventListener("webglcontextrestored", handleWebGLContextRestored);
       map.off("load", handleLoad);
       map.off("style.load", handleStyleLoad);
       map.off("click", handleClick);
@@ -1127,6 +1165,12 @@ export const IiumCatMap = React.memo(function IiumCatMap({
               Loading IIUM Gombak 3D Atlas...
             </span>
           </div>
+        </div>
+      )}
+
+      {webglRecovering && (
+        <div className="pointer-events-none absolute left-1/2 top-24 z-30 -translate-x-1/2 rounded-full border border-amber-300 bg-amber-50/95 px-4 py-1.5 text-xs font-bold text-amber-900 shadow-lg backdrop-blur-md">
+          Restoring 3D graphics context...
         </div>
       )}
 

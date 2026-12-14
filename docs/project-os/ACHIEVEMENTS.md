@@ -1,6 +1,6 @@
 # Project Achievements, Changelog & Lessons Learned
 
-- **Last Updated:** `2026-12-12 11:51`
+- **Last Updated:** `2026-12-14 22:56`
 
 ## 1. Completed Milestones
 
@@ -34,6 +34,7 @@
 | 2026-12-11 | Phase 3/4 UX & Security Cleanup | Switched Beta Explorer to location-only GPS activation (zero login friction), restricted Auth strictly to Admin (`AdminAuthDialog`), removed `/api/auth/telegram` & Google OAuth UI, redesigned 3D explorer as a clothed cat-eared stickman, moved bottom-left controls to upper-right **Map & 3D** dropdown, fixed desktop click-occlusion (`w-fit pointer-events-none`), and verified in `/browser` | Implementation Agent | `src/lib/user-avatar-3d.ts`, `src/components/map/iium-cat-map.tsx`, `src/components/meow-iium-app.tsx`, `next.config.ts`, `src/lib/__tests__/user-avatar-3d.test.ts` |
 | 2026-12-12 | Phase 3/5 Mobile UX & PWA Icons | Fixed mobile bottom-sheet scrolling across checkpoint drawer, Meowdex, Spots, Notices, Radar, and Dialogs (native `flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y` + `onTouchStart` propagation guard); generated crisp opaque `#0F766E` Oyen homescreen icons (`192×192`, `512×512`, `180×180` Apple touch icon, SVG) and wired `src/app/manifest.ts` + `src/app/layout.tsx`; verified at `390×844` in `/browser` | Implementation Agent | `src/components/checkpoints/checkpoint-drawer.tsx`, `src/components/meow-iium-app.tsx`, `src/components/announcements/announcements-panel.tsx`, `public/icons/`, `src/app/manifest.ts`, `src/app/layout.tsx` |
 | 2026-12-12 | Deployment | Pushed commit `e8f048f` (`mobile scrolling + Oyen homescreen icons`) to `hazlamwoo/MEOWIIUM` (`main`) and deployed production build `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` to `https://meowiium.vercel.app` (`READY`, `HTTP 200 OK` on `/`, `/manifest.webmanifest`, `/icons/icon-192.png`, `/icons/apple-touch-icon.png`) | `deploy-github-vercel` | GitHub `e8f048f`, `https://meowiium.vercel.app` |
+| 2026-12-14 | Phase 4 (Pre-Launch Security & Runtime Hardening) | Removed `'unsafe-eval'` (`'wasm-unsafe-eval'` for Draco), added `Permissions-Policy`, scoped CORS on `/`, added immutable caching for `/models/` & `/sprites/`, disabled browser source maps, authored `supabase/security-hardening-v2.sql` (Admin-only announcement `UPDATE`/`DELETE`, column-locked checkpoints, 1.5 MB `cat-photos` cap, zero SVG MIME), replaced `image-utils.ts` with `sanitize-image.ts` (offscreen `<canvas>` EXIF stripping + announcement privacy hint), added checkpoint cascade storage cleanup + WebGL `webglcontextlost`/`webglcontextrestored` recovery (`22/22` unit tests, `0` prod CVEs, verified at `1280×800` & `390×844`) | `policy-governance` / Implementation Agent | `next.config.ts`, `supabase/security-hardening-v2.sql`, `supabase/schema.sql`, `src/lib/sanitize-image.ts`, `src/lib/repository.ts`, `src/components/map/iium-cat-map.tsx`, `src/components/map/iium-3d-world-layer.ts` |
 
 ## 2. Semantic Changelog
 
@@ -59,6 +60,9 @@
 - Added deterministic Three.js WebGL resource disposal (`BufferGeometry`, `Material`, `Texture`, `InstancedMesh`, render lists) and async `GLTFLoader` cancellation guards on layer removal.
 
 #### Security
+- **Hardened Supabase Backend (with Automatic Demo Fallback):** `supabase/security-hardening-v2.sql` locks `announcements` `UPDATE`/`DELETE` and `checkpoints` coordinates/metadata strictly to Admin, caps `cat-photos` at 1.5 MB (`image/jpeg`, `image/png`, `image/webp` only), and locks `SECURITY DEFINER` trigger `search_path = public`.
+- **Client-Side EXIF Stripping & Privacy Guardrails:** `src/lib/sanitize-image.ts` downscales uploaded photos to `<= 1280px` and re-encodes via offscreen `<canvas>` (WebP/JPEG `0.82`) to strip EXIF GPS/device metadata and immediately zero canvas memory; announcement form prompts users to share Telegram/club handles instead of personal phone numbers.
+- **WebGL Recovery & Tightened CSP:** Replaced `'unsafe-eval'` with `'wasm-unsafe-eval'`, added `Permissions-Policy`, immutable caching for `/models/` & `/sprites/`, strict HTTPS Supabase `remotePatterns`, Performance-mode `.glb` disposal, and `webglcontextlost`/`webglcontextrestored` recovery handlers.
 - Applied `supabase/hardening-migration.sql`: table-level `CHECK` constraints, column-level `UPDATE (food_status, last_fed_at, last_fed_by)` lockdown for `anon`, `SECURITY DEFINER` feeding-log sync trigger (`trg_sync_checkpoint_on_feeding_log`), and raster-only MIME restriction (`image/png`, `image/webp`) on `cat-avatars` preventing Stored SVG XSS.
 - Configured `Content-Security-Policy`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, and `Referrer-Policy: strict-origin-when-cross-origin` in `next.config.ts`.
 - Upgraded `next` & `eslint-config-next` to `16.5.1`, resolving `postcss <=8.5.22` high/moderate advisories (`npm audit --omit=dev --audit-level=high` clean: `0 vulnerabilities`).

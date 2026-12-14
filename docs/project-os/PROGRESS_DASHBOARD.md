@@ -3,7 +3,7 @@
 - **Project State:** Active — Phase-Gate UNLOCKED (Phase 3 Core Implementation)
 - **Overall Progress:** `[████████░░] 79%` *(15 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — Phases 1 & 2 explicitly marked `[APPROVED]` by Human Lead on `2026-12-08`.
-- **Last Updated:** `2026-12-12 11:51`
+- **Last Updated:** `2026-12-14 22:56`
 
 ---
 
@@ -12,7 +12,7 @@
 ### Current Focus
 - **Active Phase:** Phase 4 & Phase 5 Readiness (`P4-T3` Auth Password Protection & `P5-T2` Human Lead UAT Sign-off)
 - **Active Owner / Skill:** Human Lead + `policy-governance` / `uat-coordinator`
-- **Latest Live Production:** Vercel deployment `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` (`READY`, `https://meowiium.vercel.app`, `sin1` edge) serving commit `e8f048f`: mobile bottom-sheet scrolling fixes, crisp Oyen homescreen PWA icons (`public/icons/`), `/manifest.webmanifest`, and iOS `apple-touch-icon` metadata (`19/19` unit tests, ESLint/TypeScript/Build clean; Vercel Deployment Protection `vercel_authentication` still enabled per `P6-T1`).
+- **Latest Live Production:** Vercel deployment `dpl_F5efZGDGb6ZvbCsd78i9YCuZBDpi` (`READY`, `https://meowiium.vercel.app`) on commit `e8f048f`; latest hardening commit (`next.config.ts` `'wasm-unsafe-eval'` CSP + `Permissions-Policy` + immutable `/models`/`/sprites` cache, `supabase/security-hardening-v2.sql`, `src/lib/sanitize-image.ts` EXIF stripping, `webglcontextlost`/`restored` recovery, `22/22` tests, `0` prod CVEs, verified at `1280×800` & `390×844`) pushed to GitHub `main` — execute `supabase/security-hardening-v2.sql` in Supabase SQL Editor and redeploy to Vercel.
 - **Next Immediate Action:** Enable **Supabase Auth Leaked Password Protection** (`P4-T3`), disable Vercel Deployment Protection (`P6-T1`), and record `P5-T2` UAT `GO` in `docs/project-os/UAT_PLAN.md`.
 
 ### Active Blockers
@@ -32,7 +32,7 @@
 | **1: Architecture & Specs** | `[APPROVED]` | `system-architect` | 100% | `[██████████]` | `docs/project-os/ARCHITECTURE.md`, `docs/project-os/ADRs/ADR-001`..`004` |
 | **2: Policies & CI/CD Setup** | `[APPROVED]` | `policy-governance`, `collaboration-manager`, `cicd-engineer` | 100% | `[██████████]` | `POLICIES.md`, `COLLABORATION.md`, `CICD_PIPELINE.md` & `.github/workflows/` |
 | **3: Core Implementation** | `[APPROVED]` | Implementation Agents | 100% | `[██████████]` | `P3-T1`, `P3-T2` (`20` tests), & `P3-T3` (`-91.5%` Draco `.glb`) approved by Human Lead (`2026-12-10`) |
-| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 67% | `[███████░░░]` | Next.js `16.5.1` (`0` CVEs), `hardening-migration.sql`, CSP, WebGL cleanup done; Supabase Auth Leaked Password Protection pending |
+| **4: Security & Performance Audit** | `[IN PROGRESS]` | `policy-governance`, `cicd-engineer` | 83% | `[████████░░]` | Next.js `16.5.1` (`0` CVEs), `security-hardening-v2.sql` + tightened `'wasm-unsafe-eval'` CSP + `Permissions-Policy` + EXIF stripping + WebGL context recovery done; run `security-hardening-v2.sql` in live Supabase & enable Leaked Password Protection |
 | **5: UAT & Sign-off** | `[IN PROGRESS]` | `uat-coordinator` | 50% | `[█████░░░░░]` | `docs/project-os/UAT_PLAN.md` authored (`P5-T1`); awaiting `P5-T2` Human Lead execution & `GO` sign-off |
 | **6: Production Release & Retrospective** | `[NOT STARTED]` | `cicd-engineer`, `achievement-logger` | 0% | `[░░░░░░░░░░]` | Public `meowiium.vercel.app` launch, `v1.0.0` tag & `docs/project-os/ACHIEVEMENTS.md` |
 

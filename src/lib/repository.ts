@@ -325,6 +325,32 @@ export async function deleteCheckpointRecord(
   const supabase = getSupabaseClient();
 
   if (supabase && isSupabaseConfigured()) {
+    let photoUrls: string[] = [];
+    try {
+      const { data: linkedCats } = await supabase
+        .from("cats")
+        .select("id, original_image_url")
+        .eq("checkpoint_id", checkpointId);
+
+      const catRows = (linkedCats as Array<{ id: string; original_image_url: string | null }> | null) ?? [];
+      const catIds = catRows.map((c) => c.id);
+      photoUrls = catRows
+        .map((c) => c.original_image_url)
+        .filter((u): u is string => Boolean(u));
+
+      if (catIds.length > 0) {
+        const { data: galleryRows } = await supabase
+          .from("cat_photos")
+          .select("image_url")
+          .in("cat_id", catIds);
+        if (Array.isArray(galleryRows)) {
+          photoUrls.push(...galleryRows.map((row) => String(row.image_url)));
+        }
+      }
+    } catch {
+      // Non-fatal if gallery lookup fails prior to cascade delete
+    }
+
     const { data, error } = await supabase
       .from("checkpoints")
       .delete()
@@ -337,6 +363,8 @@ export async function deleteCheckpointRecord(
     if (!data || data.length === 0) {
       throw new Error("Admin privileges are required to delete checkpoints.");
     }
+
+    await removeStorageFiles(photoUrls, "cat-photos");
     return;
   }
 
@@ -857,10 +885,17 @@ export async function toggleAnnouncementStatus(
 ): Promise<void> {
   const supabase = getSupabaseClient();
   if (supabase && isSupabaseConfigured()) {
-    await supabase
+    const { data, error } = await supabase
       .from("announcements")
       .update({ status: nextStatus })
-      .eq("id", announcementId);
+      .eq("id", announcementId)
+      .select("id");
+
+    if (error || !data || data.length === 0) {
+      throw new Error(
+        error?.message || "Admin privileges are required to update announcement status."
+      );
+    }
     return;
   }
 

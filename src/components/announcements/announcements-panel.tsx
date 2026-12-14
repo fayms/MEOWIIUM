@@ -39,6 +39,7 @@ interface AnnouncementsPanelProps {
   announcements: Announcement[];
   checkpoints: Checkpoint[];
   cats: Cat[];
+  isAdmin?: boolean;
   onCreateAnnouncement: () => void;
   onJumpToCheckpoint: (checkpoint: Checkpoint) => void;
   onSelectCat: (cat: Cat) => void;
@@ -52,6 +53,7 @@ export function AnnouncementsPanel({
   announcements,
   checkpoints,
   cats,
+  isAdmin = false,
   onCreateAnnouncement,
   onJumpToCheckpoint,
   onSelectCat,
@@ -251,25 +253,27 @@ export function AnnouncementsPanel({
                         <span className="text-[10px] font-medium text-muted-foreground">
                           By {ann.author_name}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onToggleResolved(
-                              ann.id,
-                              ann.status === "active" ? "resolved" : "active"
-                            )
-                          }
-                          className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline cursor-pointer"
-                        >
-                          <CheckCircle2 className="size-3" />
-                          {ann.status === "active"
-                            ? ann.type === "missing"
-                              ? "Mark Found"
-                              : ann.type === "adoption"
-                                ? "Mark Adopted"
-                                : "Mark Resolved"
-                            : "Reopen"}
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onToggleResolved(
+                                ann.id,
+                                ann.status === "active" ? "resolved" : "active"
+                              )
+                            }
+                            className="inline-flex items-center gap-1 text-[10px] font-bold text-primary hover:underline cursor-pointer"
+                          >
+                            <CheckCircle2 className="size-3" />
+                            {ann.status === "active"
+                              ? ann.type === "missing"
+                                ? "Mark Found"
+                                : ann.type === "adoption"
+                                  ? "Mark Adopted"
+                                  : "Mark Resolved"
+                              : "Reopen"}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>

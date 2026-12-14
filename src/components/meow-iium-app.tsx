@@ -701,15 +701,23 @@ export function MeowIiumApp() {
     announcementId: string,
     nextStatus: "active" | "resolved"
   ) => {
-    await toggleAnnouncementStatus(announcementId, nextStatus);
-    setAnnouncements((prev) =>
-      prev.map((a) =>
-        a.id === announcementId ? { ...a, status: nextStatus } : a
-      )
-    );
-    showToast(
-      nextStatus === "resolved" ? "Notice marked as resolved." : "Notice reopened."
-    );
+    try {
+      await toggleAnnouncementStatus(announcementId, nextStatus);
+      setAnnouncements((prev) =>
+        prev.map((a) =>
+          a.id === announcementId ? { ...a, status: nextStatus } : a
+        )
+      );
+      showToast(
+        nextStatus === "resolved" ? "Notice marked as resolved." : "Notice reopened."
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : "Admin privileges are required to update notice status."
+      );
+    }
   };
 
   const handleLogFeeding = async (
@@ -1649,6 +1657,7 @@ export function MeowIiumApp() {
                   announcements={announcements}
                   checkpoints={checkpoints}
                   cats={cats}
+                  isAdmin={isAdmin}
                   onCreateAnnouncement={() =>
                     handleOpenNewAnnouncement("missing", null, null)
                   }

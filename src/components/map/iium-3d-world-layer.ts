@@ -237,6 +237,7 @@ export interface Iium3DWorldController {
   setQuality: (mode: GraphicsQualityMode) => void;
   setVisible: (visible: boolean) => void;
   setExplorerState: (state: ExplorerRenderState | null) => void;
+  handleContextLost: () => void;
 }
 
 export function createIium3DWorldLayer(
@@ -260,6 +261,7 @@ export function createIium3DWorldLayer(
   let quality: GraphicsQualityMode = initialQuality;
   let visible = true;
   let disposed = false;
+  let contextLost = false;
   let landmarksLoadStarted = false;
   let mapInstance: maplibregl.Map | null = null;
   let renderer: THREE.WebGLRenderer | null = null;
@@ -418,6 +420,7 @@ export function createIium3DWorldLayer(
       box.translate(pos.x, pos.y, pos.z);
       const nonIndexed = box.index ? box.toNonIndexed() : box;
       if (nonIndexed.getAttribute("uv")) nonIndexed.deleteAttribute("uv");
+      if (nonIndexed !== box) box.dispose();
       geos.push(nonIndexed);
     }
 
@@ -1428,6 +1431,19 @@ export function createIium3DWorldLayer(
     );
   };
 
+  const disposeLandmarks = () => {
+    for (const timerId of deferredTimers) {
+      window.clearTimeout(timerId);
+    }
+    deferredTimers.length = 0;
+    if (landmarksGroup.children.length > 0) {
+      disposeObject3D(landmarksGroup);
+      landmarksGroup.clear();
+    }
+    landmarkEntries.length = 0;
+    landmarksLoadStarted = false;
+  };
+
   // Priority-ordered async .glb loader (only triggered when quality !== "performance")
   const ensureLandmarksLoaded = () => {
     if (landmarksLoadStarted || disposed || quality === "performance") return;
@@ -1570,7 +1586,7 @@ export function createIium3DWorldLayer(
 
     render(_gl, options) {
       const explorerActive = Boolean(explorerState?.active && explorerPosTarget);
-      if (!renderer || disposed || (!visible && !explorerActive)) return;
+      if (!renderer || disposed || contextLost || (!visible && !explorerActive)) return;
 
       const currentZoom = mapInstance?.getZoom() ?? 16;
       const isUltra = quality === "ultra";
@@ -1706,7 +1722,9 @@ export function createIium3DWorldLayer(
       if (renderer) {
         renderer.setPixelRatio(getTargetPixelRatio(mode));
       }
-      if (mode !== "performance") {
+      if (mode === "performance") {
+        disposeLandmarks();
+      } else {
         ensureLandmarksLoaded();
       }
       applyLighting(atmosphere);
@@ -1717,6 +1735,10 @@ export function createIium3DWorldLayer(
       visible = v;
       syncAnimationLoop();
       mapInstance?.triggerRepaint();
+    },
+    handleContextLost: () => {
+      contextLost = true;
+      stopAnimationLoop();
     },
     setExplorerState: (nextState) => {
       explorerState = nextState;

@@ -28,7 +28,7 @@ flowchart LR
 | Lint (`npm run lint`) | Every PR & Push to `main` | Yes | 0 ESLint errors, 0 warnings |
 | Typecheck (`npx tsc --noEmit`) | Every PR & Push to `main` | Yes | 0 TypeScript strict errors |
 | Production Build (`npm run build`) | Every PR & Push to `main` | Yes | Clean Next.js build; `/` First Load JS <= 300 kB (`265 kB` verified) |
-| Unit Tests (`npm test`) | Every PR & Push to `main` | Yes | 100% pass across 5 Vitest suites (`utils`, `geo`, `cat-sprites`, `map-quality`, `telegram-auth`, `repository`) |
+| Unit Tests (`npm test`) | Every PR & Push to `main` | Yes | 100% pass across Vitest suites (`utils`, `geo`, `cat-sprites`, `map-quality`, `sanitize-image`, `user-avatar-3d`, `repository`) |
 | Dependency CVE Audit (`npm audit`) | PR + Weekly Schedule | Yes (High/Critical) | Zero unpatched Critical/High production CVEs |
 | Secret Hygiene Check | Every PR | Yes | Zero `.env.local` or `service_role` keys in diff |
 | Post-Deploy Header & Health Probe | Production Release | Yes | HTTP `200 OK` + CSP, `nosniff`, `DENY`, `Referrer-Policy` present |
@@ -38,7 +38,7 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :---: |
 | Local Dev | `npm run dev` | `http://localhost:3000` | Gitignored `.env.local` | No |
 | CI Validation | Pull Request / Push to `main` | GitHub Actions Runner | Safe placeholder build-time public env vars (no prod secrets exposed to PRs) | No |
-| Production | Release Tag `v*.*.*` or `workflow_dispatch` | `https://meowiium.vercel.app` | GitHub `production` Secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`) + Vercel Project Env Vars (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `TELEGRAM_BOT_TOKEN`, `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`) | Yes (Human Lead) |
+| Production | Release Tag `v*.*.*` or `workflow_dispatch` | `https://meowiium.vercel.app` | GitHub `production` Secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`) + Vercel Project Env Vars (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | Yes (Human Lead) |
 
 ## 4. Production Release Gates
 Before promoting a tagged `v*.*.*` release to Production:

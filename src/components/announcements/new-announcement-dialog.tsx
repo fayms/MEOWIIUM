@@ -28,10 +28,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  compressOriginalImage,
-  readFileAsDataUrl,
+  sanitizeImageFile,
   validatePhotoFile,
-} from "@/lib/image-utils";
+} from "@/lib/sanitize-image";
 import type {
   AnnouncementType,
   Cat,
@@ -139,8 +138,12 @@ export function NewAnnouncementDialog({
       return;
     }
     setPhotoError(null);
-    const raw = await readFileAsDataUrl(file);
-    setUploadedPhoto(raw);
+    try {
+      const sanitized = await sanitizeImageFile(file);
+      setUploadedPhoto(sanitized);
+    } catch {
+      setPhotoError("Could not process that image file. Please try another.");
+    }
   };
 
   const selectedCat = catId !== "none" ? cats.find((c) => c.id === catId) : null;
@@ -150,17 +153,13 @@ export function NewAnnouncementDialog({
     if (!title.trim() || !description.trim()) return;
     setIsSubmitting(true);
     try {
-      const compressed = uploadedPhoto
-        ? await compressOriginalImage(uploadedPhoto, 900)
-        : null;
-
       await onSubmitAnnouncement({
         type,
         title: title.trim(),
         description: description.trim(),
         cat_id: catId !== "none" ? catId : null,
         checkpoint_id: checkpointId !== "none" ? checkpointId : null,
-        image_data_url: compressed,
+        image_data_url: uploadedPhoto,
         pixel_avatar_data_url: selectedCat?.pixel_avatar_url || null,
         contact_info: contactInfo.trim() || "IIUM Cat Club",
         author_name: authorName.trim() || "IIUM Student",
@@ -345,13 +344,16 @@ export function NewAnnouncementDialog({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="ann-contact">Contact (Telegram / WhatsApp)</Label>
+              <Label htmlFor="ann-contact">Contact (Telegram / Club Handle)</Label>
               <Input
                 id="ann-contact"
-                placeholder="e.g. Telegram @username · 01X-XXX-XXXX"
+                placeholder="e.g. Telegram @username or @iiumcatclub"
                 value={contactInfo}
                 onChange={(e) => setContactInfo(e.target.value)}
               />
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                Privacy tip: Enter a Telegram handle or club contact instead of a personal phone number — notices are visible to everyone.
+              </p>
             </div>
 
             <div className="space-y-1.5">

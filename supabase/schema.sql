@@ -69,9 +69,10 @@ create table if not exists public.cat_photos (
   id uuid primary key default gen_random_uuid(),
   cat_id uuid not null references public.cats(id) on delete cascade,
   image_url text not null,
-  caption text not null default '' check (char_length(caption) <= 300),
+  caption text not null default '',
   uploaded_by text not null default 'IIUM Student' check (char_length(trim(uploaded_by)) between 1 and 80),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint chk_cat_photos_caption_len check (char_length(caption) <= 300)
 );
 
 -- 5. Feeding Logs (tracks recent checkpoint refills)
@@ -111,7 +112,8 @@ grant select, insert on public.cats to anon;
 grant select, insert, update, delete on public.cats to authenticated;
 grant select, insert on public.cat_photos to anon, authenticated;
 grant delete on public.cat_photos to authenticated;
-grant select, insert, update on public.announcements to anon, authenticated;
+grant select, insert on public.announcements to anon;
+grant select, insert, update, delete on public.announcements to authenticated;
 grant select, insert on public.feeding_logs to anon, authenticated;
 grant select, insert, update on public.user_profiles to authenticated;
 
@@ -208,11 +210,20 @@ create policy "Community insert announcements"
   to anon, authenticated
   with check (char_length(trim(title)) between 1 and 150 and char_length(trim(description)) > 0);
 
-create policy "Community update announcements"
+create policy "Admin update announcements"
   on public.announcements for update
-  to anon, authenticated
-  using (true)
-  with check (char_length(trim(title)) between 1 and 150);
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  with check (
+    (select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin'
+    and char_length(trim(title)) between 1 and 150
+    and char_length(description) <= 3000
+  );
+
+create policy "Admin delete announcements"
+  on public.announcements for delete
+  to authenticated
+  using ((select auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
 
 create policy "Public read feeding_logs"
   on public.feeding_logs for select
@@ -273,8 +284,8 @@ create trigger trg_sync_checkpoint_on_feeding_log
 -- local preset sprites are served statically from /public/sprites/*.svg.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
-  ('cat-photos', 'cat-photos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp']),
-  ('cat-avatars', 'cat-avatars', true, 1048576, array['image/png', 'image/webp'])
+  ('cat-photos', 'cat-photos', true, 1572864, array['image/jpeg', 'image/png', 'image/webp']),
+  ('cat-avatars', 'cat-avatars', true, 1048576, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update
   set allowed_mime_types = excluded.allowed_mime_types,
       file_size_limit = excluded.file_size_limit;

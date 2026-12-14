@@ -34,10 +34,9 @@ import {
   type CatSpritePreset,
 } from "@/lib/cat-sprites";
 import {
-  compressOriginalImage,
-  readFileAsDataUrl,
+  sanitizeImageFile,
   validatePhotoFile,
-} from "@/lib/image-utils";
+} from "@/lib/sanitize-image";
 import { CatSpritePicker } from "@/components/cats/cat-sprite-picker";
 import type {
   CatAgeGroup,
@@ -148,10 +147,10 @@ export function AddCatDialog({
     }
     setErrorMsg(null);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      setRawPhotoUrl(dataUrl);
+      const sanitizedDataUrl = await sanitizeImageFile(file);
+      setRawPhotoUrl(sanitizedDataUrl);
     } catch {
-      setErrorMsg("Could not read that image file. Please try another photo.");
+      setErrorMsg("Could not process that image file. Please try another photo.");
     }
   };
 
@@ -184,10 +183,6 @@ export function AddCatDialog({
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
-      const compressedPhoto = rawPhotoUrl
-        ? await compressOriginalImage(rawPhotoUrl, 1080)
-        : null;
-
       await onSubmitCat(
         {
           checkpoint_id: checkpointId,
@@ -200,7 +195,7 @@ export function AddCatDialog({
           personality_tags: personalityTags,
           favorite_food: favoriteFood.trim() || "Kibble & water",
           health_notes: healthNotes.trim(),
-          original_image_data_url: compressedPhoto,
+          original_image_data_url: rawPhotoUrl,
           pixel_avatar_data_url: selectedSprite.src,
           pixel_style: selectedSprite.label,
           status,

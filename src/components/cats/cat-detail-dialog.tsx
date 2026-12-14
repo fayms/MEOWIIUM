@@ -48,10 +48,9 @@ import {
   type CatSpritePreset,
 } from "@/lib/cat-sprites";
 import {
-  compressOriginalImage,
-  readFileAsDataUrl,
+  sanitizeImageFile,
   validatePhotoFile,
-} from "@/lib/image-utils";
+} from "@/lib/sanitize-image";
 import {
   deleteCatPhotoRecord,
   fetchCatPhotos,
@@ -246,10 +245,10 @@ export function CatDetailDialog({
     }
     setPhotoError(null);
     try {
-      const raw = await readFileAsDataUrl(file);
-      setPhotoDraftUrl(raw);
+      const sanitized = await sanitizeImageFile(file);
+      setPhotoDraftUrl(sanitized);
     } catch {
-      setPhotoError("Could not read that image file. Please try another.");
+      setPhotoError("Could not process that image file. Please try another.");
     }
   };
 
@@ -263,10 +262,9 @@ export function CatDetailDialog({
     setPhotoError(null);
     setUploadingPhoto(true);
     try {
-      const compressed = await compressOriginalImage(photoDraftUrl, 1080);
       const created = await uploadCatPhotoRecord({
         cat_id: cat.id,
-        image_data_url: compressed,
+        image_data_url: photoDraftUrl,
         caption: photoCaption.trim(),
         uploaded_by: photoUploader.trim() || "IIUM Student",
       });
