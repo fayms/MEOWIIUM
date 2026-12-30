@@ -12,7 +12,7 @@
 ### Current Focus
 - **Active Phase:** `v1.0.0` Public Production Live (Phases 4, 5 & v1.0 Release Readiness `[APPROVED]` / `COMPLETE`)
 - **Active Owner / Skill:** Human Lead · `achievement-logger` · `timeline-tracker`
-- **Latest Live Production:** Deploying `v1.0.1` mobile UX patch (Radix portal `PhotoLightbox` fixing mobile `X`/`<`/`>`/backdrop/`Escape` dismissal, clickable Radar notice photos, non-dead unlinked notice avatars, and sticky modal Close `X` button; `22/22` unit tests, ESLint/TypeScript/Build clean, verified at `390×844`) to `https://meowiium.vercel.app/`.
+- **Latest Live Production:** Live `https://meowiium.vercel.app/` (`dpl_2PyiA9RTshFLycBqsNWCeUbeF3zE`, commit `da1809a`, `v1.0.1` mobile UX patch): Radix portal `PhotoLightbox` (`44×44` px Close/`<`/`>`, backdrop/`Escape`/swipe dismissal), clickable Radar notice photos, non-dead unlinked avatars, and sticky modal Close `X` (`22/22` unit tests, `0` console/network errors verified live at `390×844`).
 - **Next Immediate Action:** None — `v1.0.0` release readiness complete. Monitor community usage and post-release telemetry.
 
 ### Active Blockers
