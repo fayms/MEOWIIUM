@@ -43,11 +43,13 @@ const DialogContent = React.forwardRef<
       )}
       {...props}
     >
+      <div className="pointer-events-none sticky top-0 z-20 -mb-4 flex h-0 justify-end overflow-visible">
+        <DialogPrimitive.Close className="pointer-events-auto -mr-1.5 -mt-1.5 flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl bg-background/90 text-muted-foreground opacity-90 shadow-xs backdrop-blur-xs transition hover:bg-secondary hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
+          <X className="size-4" />
+          <span className="sr-only">Close</span>
+        </DialogPrimitive.Close>
+      </div>
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground opacity-80 transition hover:bg-secondary hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring cursor-pointer">
-        <X className="size-4" />
-        <span className="sr-only">Close</span>
-      </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
 ));

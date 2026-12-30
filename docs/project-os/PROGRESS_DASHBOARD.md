@@ -3,7 +3,7 @@
 - **Project State:** Released — `v1.0.0` Live (All Phases 0–6 `[APPROVED]` / `COMPLETE`)
 - **Overall Progress:** `[██████████] 100%` *(19 of 19 atomic WBS tasks complete)*
 - **Phase-Gate Lock (Production Code):** `UNLOCKED` — All Phase Gates 0–6 `[APPROVED]`.
-- **Last Updated:** `2026-12-15 00:38`
+- **Last Updated:** `2026-12-30 23:23`
 
 ---
 
@@ -12,7 +12,7 @@
 ### Current Focus
 - **Active Phase:** `v1.0.0` Public Production Live (Phases 4, 5 & v1.0 Release Readiness `[APPROVED]` / `COMPLETE`)
 - **Active Owner / Skill:** Human Lead · `achievement-logger` · `timeline-tracker`
-- **Latest Live Production:** Public `https://meowiium.vercel.app/` (`dpl_Bep7LunGpAYTRBJL1TMCeatXhyL6`, commit `dd8bcd9`, Vercel Deployment Protection disabled for public access per `P6-T1`), live `supabase/security-hardening-v2.sql` applied (Advisors clean), live production security & asset headers verified (`Permissions-Policy`, `'wasm-unsafe-eval'` CSP, scoped CORS, `immutable` `.glb`/`svg` caching), and desktop/mobile UAT smoke tests passed (`P5-T2`).
+- **Latest Live Production:** Deploying `v1.0.1` mobile UX patch (Radix portal `PhotoLightbox` fixing mobile `X`/`<`/`>`/backdrop/`Escape` dismissal, clickable Radar notice photos, non-dead unlinked notice avatars, and sticky modal Close `X` button; `22/22` unit tests, ESLint/TypeScript/Build clean, verified at `390×844`) to `https://meowiium.vercel.app/`.
 - **Next Immediate Action:** None — `v1.0.0` release readiness complete. Monitor community usage and post-release telemetry.
 
 ### Active Blockers

@@ -6,8 +6,6 @@ import {
   Camera,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Eye,
   Heart,
   Home,
@@ -20,7 +18,6 @@ import {
   Trash2,
   Upload,
   Utensils,
-  X,
 } from "lucide-react";
 import {
   Dialog,
@@ -41,6 +38,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
+import {
+  PhotoLightbox,
+  type LightboxPhotoItem,
+} from "@/components/ui/photo-lightbox";
 import { CatSpritePicker } from "@/components/cats/cat-sprite-picker";
 import {
   CAT_SPRITE_PRESETS,
@@ -229,6 +230,14 @@ export function CatDetailDialog({
     cat.original_image_url || galleryPhotos[0]?.image_url || null;
   const activeLightboxPhoto =
     lightboxIndex !== null ? galleryPhotos[lightboxIndex] ?? null : null;
+
+  const lightboxItems: LightboxPhotoItem[] = galleryPhotos.map((photo) => ({
+    id: photo.id,
+    imageUrl: photo.image_url,
+    title: photo.caption || cat.name,
+    subtitle: `Uploaded by ${photo.uploaded_by} · ${formatTimeAgo(photo.created_at)}`,
+    alt: photo.caption || cat.name,
+  }));
 
   const handleLogSighting = async () => {
     await onLogSighting(cat.id);
@@ -554,23 +563,36 @@ export function CatDetailDialog({
           {/* Portrait Showcase */}
           <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-[#faf7f2] p-4 sm:flex-row">
             <div className="relative shrink-0">
-              <img
-                src={
-                  showOriginal && primaryPhotoUrl
-                    ? primaryPhotoUrl
-                    : cat.pixel_avatar_url
-                }
-                alt={cat.name}
-                className={cn(
-                  "h-36 w-36 rounded-2xl border-2 border-primary/25 bg-white object-cover shadow-md",
-                  !(showOriginal && primaryPhotoUrl) && "pixelated"
-                )}
-              />
+              {showOriginal && primaryPhotoUrl ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = galleryPhotos.findIndex(
+                      (p) => p.image_url === primaryPhotoUrl
+                    );
+                    setLightboxIndex(idx >= 0 ? idx : 0);
+                  }}
+                  aria-label={`Open full photo of ${cat.name}`}
+                  className="block rounded-2xl touch-manipulation cursor-pointer"
+                >
+                  <img
+                    src={primaryPhotoUrl}
+                    alt={cat.name}
+                    className="h-36 w-36 rounded-2xl border-2 border-primary/25 bg-white object-cover shadow-md"
+                  />
+                </button>
+              ) : (
+                <img
+                  src={cat.pixel_avatar_url}
+                  alt={cat.name}
+                  className="pixelated h-36 w-36 rounded-2xl border-2 border-primary/25 bg-white object-cover shadow-md"
+                />
+              )}
               {primaryPhotoUrl && (
                 <button
                   type="button"
                   onClick={() => setShowOriginal((v) => !v)}
-                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-card px-2.5 py-0.5 text-[10px] font-bold text-foreground shadow-sm hover:bg-secondary cursor-pointer"
+                  className="absolute -bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-card px-3 py-1 text-[10px] font-bold text-foreground shadow-sm hover:bg-secondary touch-manipulation cursor-pointer"
                 >
                   {showOriginal ? "Show Pixel Sprite" : "View Real Photo"}
                 </button>
@@ -585,7 +607,7 @@ export function CatDetailDialog({
                     onJumpToCheckpoint(checkpoint);
                     onOpenChange(false);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground hover:bg-[#d5ece7] cursor-pointer"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-bold text-accent-foreground hover:bg-[#d5ece7] touch-manipulation cursor-pointer"
                 >
                   <MapPin className="size-3.5" />
                   {checkpoint.name}
@@ -683,7 +705,7 @@ export function CatDetailDialog({
                   setAddPhotoOpen((v) => !v);
                   setPhotoError(null);
                 }}
-                className="h-7 px-2.5 text-[11px]"
+                className="h-7 px-2.5 text-[11px] touch-manipulation"
               >
                 <ImagePlus className="size-3.5 text-primary" />
                 {addPhotoOpen ? "Close" : "Add Photo"}
@@ -800,7 +822,7 @@ export function CatDetailDialog({
                       <button
                         type="button"
                         onClick={() => setLightboxIndex(index)}
-                        className="block w-full text-left cursor-pointer"
+                        className="block w-full text-left touch-manipulation cursor-pointer"
                       >
                         <img
                           src={photo.image_url}
@@ -855,7 +877,7 @@ export function CatDetailDialog({
                                 e.stopPropagation();
                                 setConfirmDeletePhotoId(photo.id);
                               }}
-                              className="flex size-6 items-center justify-center rounded-full bg-[#182320]/80 text-white shadow-sm transition hover:bg-[#dc2626] cursor-pointer"
+                              className="flex size-7 items-center justify-center rounded-full bg-[#182320]/80 text-white shadow-sm transition hover:bg-[#dc2626] touch-manipulation cursor-pointer"
                             >
                               <Trash2 className="size-3" />
                             </button>
@@ -876,6 +898,7 @@ export function CatDetailDialog({
               variant="default"
               size="sm"
               onClick={handleLogSighting}
+              className="touch-manipulation"
             >
               <CheckCircle2 className="size-3.5" />
               {sightingLogged ? "Sighting Logged!" : "I Spotted This Cat Now"}
@@ -890,7 +913,7 @@ export function CatDetailDialog({
                   onOpenChange(false);
                   onQuickAnnouncement("missing", cat);
                 }}
-                className="border-[#f3c3c1] text-[#b42923] hover:bg-[#fdeceb]"
+                className="border-[#f3c3c1] text-[#b42923] hover:bg-[#fdeceb] touch-manipulation"
               >
                 <AlertTriangle className="size-3.5" />
                 Report Missing
@@ -903,7 +926,7 @@ export function CatDetailDialog({
                   onOpenChange(false);
                   onQuickAnnouncement("adoption", cat);
                 }}
-                className="border-[#ecc9b7] text-[#9b4924] hover:bg-[#fdf0e8]"
+                className="border-[#ecc9b7] text-[#9b4924] hover:bg-[#fdf0e8] touch-manipulation"
               >
                 <Home className="size-3.5" />
                 Post Adoption
@@ -913,93 +936,28 @@ export function CatDetailDialog({
         </DialogContent>
       </Dialog>
 
-      {/* Lightbox Modal Overlay */}
-      {activeLightboxPhoto && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Cat photo lightbox"
-          onClick={() => setLightboxIndex(null)}
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4 backdrop-blur-xs"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative flex max-h-[90dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#121917] text-white shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-white/10 px-4 py-2.5">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-extrabold">
-                  {activeLightboxPhoto.caption || cat.name}
-                </p>
-                <p className="text-[11px] text-white/70">
-                  Uploaded by {activeLightboxPhoto.uploaded_by} ·{" "}
-                  {formatTimeAgo(activeLightboxPhoto.created_at)}
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5">
-                {isAdmin && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={deletingPhotoId === activeLightboxPhoto.id}
-                    onClick={() => handleDeletePhoto(activeLightboxPhoto)}
-                    className="h-7 px-2.5 text-[11px]"
-                  >
-                    <Trash2 className="size-3" />
-                    Delete
-                  </Button>
-                )}
-                <button
-                  type="button"
-                  aria-label="Close lightbox"
-                  onClick={() => setLightboxIndex(null)}
-                  className="flex size-8 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 cursor-pointer"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-            </div>
-
-            <div className="relative flex flex-1 items-center justify-center bg-black/50 p-3">
-              <img
-                src={activeLightboxPhoto.image_url}
-                alt={activeLightboxPhoto.caption || cat.name}
-                className="max-h-[68dvh] w-auto max-w-full rounded-lg object-contain"
-              />
-              {galleryPhotos.length > 1 && lightboxIndex !== null && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Previous photo"
-                    onClick={() =>
-                      setLightboxIndex(
-                        (lightboxIndex - 1 + galleryPhotos.length) %
-                          galleryPhotos.length
-                      )
-                    }
-                    className="absolute left-3 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 cursor-pointer"
-                  >
-                    <ChevronLeft className="size-5" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Next photo"
-                    onClick={() =>
-                      setLightboxIndex(
-                        (lightboxIndex + 1) % galleryPhotos.length
-                      )
-                    }
-                    className="absolute right-3 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80 cursor-pointer"
-                  >
-                    <ChevronRight className="size-5" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Lightbox Modal Overlay (Radix Portal fixes body pointer-events lock on mobile) */}
+      <PhotoLightbox
+        photos={lightboxItems}
+        activeIndex={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onChangeIndex={setLightboxIndex}
+        headerExtra={
+          isAdmin && activeLightboxPhoto ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={deletingPhotoId === activeLightboxPhoto.id}
+              onClick={() => handleDeletePhoto(activeLightboxPhoto)}
+              className="h-8 px-2.5 text-[11px] touch-manipulation"
+            >
+              <Trash2 className="size-3" />
+              Delete
+            </Button>
+          ) : undefined
+        }
+      />
     </>
   );
 }

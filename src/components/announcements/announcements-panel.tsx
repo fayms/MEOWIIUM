@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PhotoLightbox } from "@/components/ui/photo-lightbox";
 import type {
   Announcement,
   AnnouncementType,
@@ -61,6 +62,8 @@ export function AnnouncementsPanel({
 }: AnnouncementsPanelProps) {
   const [filterType, setFilterType] = useState<"all" | AnnouncementType>("all");
   const [showResolved, setShowResolved] = useState(false);
+  const [lightboxAnnouncement, setLightboxAnnouncement] =
+    useState<Announcement | null>(null);
 
   const cpMap = useMemo(
     () => new Map(checkpoints.map((c) => [c.id, c])),
@@ -92,7 +95,7 @@ export function AnnouncementsPanel({
             size="sm"
             variant="terracotta"
             onClick={onCreateAnnouncement}
-            className="h-7 px-2.5 text-[11px]"
+            className="h-7 px-2.5 text-[11px] touch-manipulation"
           >
             + Post Notice
           </Button>
@@ -113,7 +116,7 @@ export function AnnouncementsPanel({
               type="button"
               onClick={() => setFilterType(val)}
               className={cn(
-                "rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer",
+                "rounded-full px-2.5 py-1.5 text-[11px] font-bold transition touch-manipulation cursor-pointer",
                 filterType === val
                   ? "bg-primary text-primary-foreground"
                   : "bg-secondary text-muted-foreground hover:text-foreground"
@@ -124,7 +127,7 @@ export function AnnouncementsPanel({
           ))}
         </div>
 
-        <label className="flex cursor-pointer items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+        <label className="flex cursor-pointer items-center gap-1.5 py-1 text-[11px] font-medium text-muted-foreground touch-manipulation">
           <input
             type="checkbox"
             checked={showResolved}
@@ -176,22 +179,43 @@ export function AnnouncementsPanel({
                   )}
                 >
                   <div className="flex items-start gap-2.5">
-                    {avatar && (
-                      <button
-                        type="button"
-                        onClick={() => linkedCat && onSelectCat(linkedCat)}
-                        className="shrink-0 cursor-pointer"
-                        title={
-                          linkedCat ? `Inspect ${linkedCat.name}` : "Cat avatar"
-                        }
-                      >
-                        <img
-                          src={avatar}
-                          alt={ann.title}
-                          className="pixelated h-12 w-12 rounded-xl border border-border bg-[#faf7f2] object-cover"
-                        />
-                      </button>
-                    )}
+                    {avatar &&
+                      (linkedCat ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectCat(linkedCat)}
+                          className="shrink-0 touch-manipulation cursor-pointer"
+                          title={`Inspect ${linkedCat.name}`}
+                        >
+                          <img
+                            src={avatar}
+                            alt={ann.title}
+                            className="pixelated h-12 w-12 rounded-xl border border-border bg-[#faf7f2] object-cover"
+                          />
+                        </button>
+                      ) : ann.image_url ? (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxAnnouncement(ann)}
+                          aria-label={`View photo for ${ann.title}`}
+                          className="shrink-0 touch-manipulation cursor-pointer"
+                          title="View photo"
+                        >
+                          <img
+                            src={avatar}
+                            alt={ann.title}
+                            className="pixelated h-12 w-12 rounded-xl border border-border bg-[#faf7f2] object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="shrink-0">
+                          <img
+                            src={avatar}
+                            alt={ann.title}
+                            className="pixelated h-12 w-12 rounded-xl border border-border bg-[#faf7f2] object-cover"
+                          />
+                        </div>
+                      ))}
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -223,11 +247,18 @@ export function AnnouncementsPanel({
                       </p>
 
                       {ann.image_url && (
-                        <img
-                          src={ann.image_url}
-                          alt={ann.title}
-                          className="mt-2 max-h-36 w-full rounded-lg border border-border object-cover"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setLightboxAnnouncement(ann)}
+                          aria-label={`View full photo for ${ann.title}`}
+                          className="mt-2 block w-full overflow-hidden rounded-lg border border-border text-left touch-manipulation cursor-pointer focus:outline-none focus:ring-2 focus:ring-ring"
+                        >
+                          <img
+                            src={ann.image_url}
+                            alt={ann.title}
+                            className="max-h-36 w-full object-cover transition duration-200 hover:scale-[1.01] active:scale-[0.99]"
+                          />
+                        </button>
                       )}
 
                       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
@@ -235,7 +266,7 @@ export function AnnouncementsPanel({
                           <button
                             type="button"
                             onClick={() => onJumpToCheckpoint(cp)}
-                            className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-0.5 text-[10px] font-bold text-accent-foreground hover:bg-[#d5ece7] cursor-pointer"
+                            className="inline-flex items-center gap-1 rounded-md bg-accent px-2 py-1 text-[10px] font-bold text-accent-foreground hover:bg-[#d5ece7] touch-manipulation cursor-pointer"
                           >
                             <MapPin className="size-2.5" />
                             {cp.name}
@@ -283,6 +314,24 @@ export function AnnouncementsPanel({
           )}
         </div>
       </div>
+
+      <PhotoLightbox
+        photos={
+          lightboxAnnouncement?.image_url
+            ? [
+                {
+                  id: lightboxAnnouncement.id,
+                  imageUrl: lightboxAnnouncement.image_url,
+                  title: lightboxAnnouncement.title,
+                  subtitle: `Posted by ${lightboxAnnouncement.author_name} · ${formatTimeAgo(lightboxAnnouncement.created_at)}`,
+                  alt: lightboxAnnouncement.title,
+                },
+              ]
+            : []
+        }
+        activeIndex={lightboxAnnouncement?.image_url ? 0 : null}
+        onClose={() => setLightboxAnnouncement(null)}
+      />
     </div>
   );
 }
